@@ -106,14 +106,36 @@ export function hasInlineAnchorStyles(el: HTMLElement) {
   }
   return inlineAnchorStylesRegex.test(el.getAttribute('style') ?? '');
 }
+function collectElementsWithInlineStyles(
+  elements?: HTMLElement[],
+): HTMLElement[] {
+  if (!elements) {
+    return Array.from(document.querySelectorAll<HTMLElement>('[style]'));
+  }
+
+  const seen = new Set<HTMLElement>();
+  for (const el of elements) {
+    if (!(el instanceof HTMLElement)) {
+      continue;
+    }
+    if (el.hasAttribute('style')) {
+      seen.add(el);
+    }
+    for (const descendant of el.querySelectorAll<HTMLElement>('[style]')) {
+      seen.add(descendant);
+    }
+  }
+  return Array.from(seen);
+}
+
 // Searches for all elements with inline style attributes that contain
 // declarations used by the polyfill. For each element found, adds a new
 // 'data-has-inline-styles' attribute with a random UUID value, and then formats
 // the styles in the same manner as CSS from style tags.
 function fetchInlineStyles(elements?: HTMLElement[]) {
-  const elementsWithInlineAnchorStyles: HTMLElement[] = (
-    elements ?? Array.from(document.querySelectorAll<HTMLElement>('[style]'))
-  ).filter((el) => el instanceof HTMLElement && hasInlineAnchorStyles(el));
+  const elementsWithInlineAnchorStyles = collectElementsWithInlineStyles(
+    elements,
+  ).filter((el) => hasInlineAnchorStyles(el));
   const inlineStyles: Partial<StyleData>[] = [];
 
   elementsWithInlineAnchorStyles.forEach((el) => {

@@ -245,6 +245,26 @@ describe('fetch styles manually', () => {
     expect(styleData[3].css).toContain('right: anchor(--anchor left);');
     expect(styleData[3].css).toContain('top: anchor(--anchor bottom);');
   });
+
+  it('fetches inline styles from descendant elements of `elements` when `excludeInlineStyles` is true', async () => {
+    const wrapper = document.createElement('div');
+    wrapper.setAttribute('style', 'position: relative; inset: 0;');
+    const anchor = document.createElement('div');
+    anchor.setAttribute('style', 'anchor-name: --a;');
+    const target = document.createElement('div');
+    target.setAttribute('style', 'position-anchor: --a; top: anchor(bottom);');
+    wrapper.append(anchor, target);
+
+    const styleData = await fetchCSS({
+      roots: [document],
+      elements: [wrapper, anchor],
+      excludeInlineStyles: true,
+      positionAreaContainingBlock: true,
+    });
+
+    expect(styleData).toHaveLength(3);
+    expect(styleData.map((d) => d.el)).toEqual([wrapper, anchor, target]);
+  });
 });
 
 describe('hasInlineAnchorStyles', () => {
