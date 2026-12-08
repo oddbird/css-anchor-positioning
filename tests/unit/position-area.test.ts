@@ -178,6 +178,8 @@ describe('position-area', () => {
     let element: HTMLElement;
     beforeEach(() => {
       element = document.createElement('div');
+      // Computed styles are only resolved for connected elements.
+      document.body.append(element);
     });
     it('creates a wrapper', () => {
       const wrapper = wrapperForPositionedElement(element, 'uuid');
@@ -185,10 +187,16 @@ describe('position-area', () => {
       const style = getComputedStyle(wrapper);
       expect(style.position).toBe('absolute');
       expect(style.display).toBe('grid');
-      expect(style.top).toBe(`var(--pa-wrapper-top-${INSTANCE_UUID})`);
-      expect(style.bottom).toBe(`var(--pa-wrapper-bottom-${INSTANCE_UUID})`);
-      expect(style.left).toBe(`var(--pa-wrapper-left-${INSTANCE_UUID})`);
-      expect(style.right).toBe(`var(--pa-wrapper-right-${INSTANCE_UUID})`);
+      expect(wrapper.style.top).toBe(`var(--pa-wrapper-top-${INSTANCE_UUID})`);
+      expect(wrapper.style.bottom).toBe(
+        `var(--pa-wrapper-bottom-${INSTANCE_UUID})`,
+      );
+      expect(wrapper.style.left).toBe(
+        `var(--pa-wrapper-left-${INSTANCE_UUID})`,
+      );
+      expect(wrapper.style.right).toBe(
+        `var(--pa-wrapper-right-${INSTANCE_UUID})`,
+      );
       expect(wrapper.getAttribute('data-pa-wrapper-for-uuid')).toBeDefined();
     });
     it('does not rewrap an element', () => {
@@ -331,6 +339,8 @@ describe('position-area', () => {
     const elementWithStyle = (property: string, value: string) => {
       const el = createEl();
       el.style.setProperty(SHIFTED_PROPERTIES[property] ?? property, value);
+      // Computed styles are only resolved for connected elements.
+      document.body.append(el);
       return el;
     };
 
