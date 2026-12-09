@@ -90,7 +90,7 @@
     "@playwright/test": "1.43.1",
     "@rollup/plugin-replace": "^6.0.3",
     "@types/async": "^3.2.26",
-    "@types/node": "*",
+    "@types/node": "^24.19.4",
     "@types/selenium-webdriver": "^4.35.7",
     "@vitest/coverage-istanbul": "^5.1.2",
     "@vitest/eslint-plugin": "^1.6.28",

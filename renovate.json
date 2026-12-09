@@ -1,6 +1,47 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": [
-    "config:recommended"
+  "extends": ["config:best-practices", "group:all", "schedule:weekly"],
+  "timezone": "America/New_York",
+  "separateMajorMinor": true,
+  "osvVulnerabilityAlerts": true,
+  "packageRules": [
+    {
+      "description": "This is a published library, not an app: keep ranges on runtime dependencies so consumers can dedupe, but raise the lower bound when a new version lands",
+      "matchManagers": ["npm"],
+      "matchDepTypes": ["dependencies"],
+      "rangeStrategy": "bump"
+    },
+    {
+      "description": "Split major updates out of the grouped PR, one PR per dependency, so a single red major cannot hold up the rest",
+      "matchUpdateTypes": ["major"],
+      "groupName": null
+    },
+    {
+      "description": "Node is declared in .nvmrc. Keeping it out of the grouped PR gives it its own branch, and its own checkbox on the dashboard.",
+      "matchDepNames": ["node"],
+      "matchUpdateTypes": ["major", "minor", "patch"],
+      "groupName": null
+    },
+    {
+      "description": "Keep Node on v24 because the pinned @playwright/test version needs it. @types/node follows the same major, so raising this cap moves both.",
+      "matchDepNames": ["node", "@types/node"],
+      "allowedVersions": "<25"
+    },
+    {
+      "description": "When the cap above is raised, bring the Node runtime and its types to the new major in one PR",
+      "matchDepNames": ["node", "@types/node"],
+      "matchUpdateTypes": ["major"],
+      "groupName": "node"
+    },
+    {
+      "description": "Never upgrade Playwright: the e2e browsers must predate native anchor positioning (Chromium 125+), so the tests exercise the polyfill",
+      "matchPackageNames": ["@playwright/test"],
+      "enabled": false
+    },
+    {
+      "description": "Stay on TypeScript 6 until the 7.x rewrite is compatible",
+      "matchPackageNames": ["typescript"],
+      "allowedVersions": "<7"
+    }
   ]
 }

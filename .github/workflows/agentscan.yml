@@ -48,8 +48,8 @@ jobs:
           message-automation: |
             This was flagged as potentially not having a human behind it, and so it was closed.
             If this was flagged in error, we apologize.
-            Please reopen it and we will manually review it.
+            Please reopen it or comment and we will manually review it.
           message-community-flagged: |
             This was flagged as potentially not having a human behind it, and so it was closed.
             If this was flagged in error, we apologize.
-            Please reopen it and we will manually review it.
+            Please reopen it or comment and we will manually review it.
