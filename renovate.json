@@ -39,6 +39,12 @@
       "enabled": false
     },
     {
+      "description": "Keep the e2e runner on Ubuntu 22.04: the pinned Playwright 1.43.1 installs its browser dependencies with apt, and those packages are missing on newer Ubuntu images",
+      "matchDatasources": ["github-runners"],
+      "matchDepNames": ["ubuntu"],
+      "enabled": false
+    },
+    {
       "description": "Stay on TypeScript 6 until the 7.x rewrite is compatible",
       "matchPackageNames": ["typescript"],
       "allowedVersions": "<7"
