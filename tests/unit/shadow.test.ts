@@ -224,6 +224,25 @@ describe('patchAndPolyfillConstructedStylesheets', () => {
     );
   });
 
+  it('logs a failed run instead of leaving an unhandled rejection', async () => {
+    const error = new Error('polyfill failed');
+    polyfillMock.mockRejectedValueOnce(error);
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => null);
+    try {
+      const { patchAndPolyfillConstructedStylesheets } =
+        await loadShadowModule();
+      patchAndPolyfillConstructedStylesheets();
+
+      await adoptStylesheet();
+
+      await vi.waitFor(() => expect(consoleError).toHaveBeenCalledWith(error));
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
   it.each(['ShadowRoot', 'CSSStyleSheet'])(
     'does not throw when there is no global `%s`',
     async (name) => {

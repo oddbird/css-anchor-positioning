@@ -1,5 +1,9 @@
 import { type AnchorPositioningPolyfillOptions, polyfill } from './polyfill.js';
-import { captureAdoptedStylesheetText, originalReplaceSync } from './utils.js';
+import {
+  captureAdoptedStylesheetText,
+  logRejection,
+  originalReplaceSync,
+} from './utils.js';
 
 /**
  * Options accepted by `patchAndPolyfillConstructedStylesheets()`. `roots` and
@@ -84,7 +88,7 @@ function patchCustomElementsDefine() {
       const shadowRoot = pendingHosts.get(this);
       if (shadowRoot) {
         pendingHosts.delete(this);
-        void runPolyfill(shadowRoot);
+        logRejection(runPolyfill(shadowRoot));
       }
     };
 
@@ -111,7 +115,7 @@ function positionWhenPopulated(shadowRoot: ShadowRoot) {
   // shadow DOM has been populated.
   if (host.isConnected) {
     queueMicrotask(() => {
-      void runPolyfill(shadowRoot);
+      logRejection(runPolyfill(shadowRoot));
     });
   } else {
     // Positioned by the `connectedCallback` wrapper installed above.

@@ -302,7 +302,7 @@ describe('polyfill without a global `ShadowRoot`', () => {
     document.body.replaceChildren();
   });
 
-  it('resolves for a target inside a shadow root', async () => {
+  it('does not throw for a target inside a shadow root', async () => {
     // A target in a shadow root with an inline `position-anchor` reaches the
     // tree-root check in `getAnchorEl()`, past its `instanceof Document` half.
     const host = document.createElement('div');

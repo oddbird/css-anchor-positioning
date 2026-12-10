@@ -184,6 +184,17 @@ export function writeAdoptedStylesheet(
   return sheet;
 }
 
+// Logs a rejected polyfill run instead of leaving it as an unhandled rejection.
+// Used for runs that nothing awaits: the automatic run in the entry points, and
+// the runs that `patchAndPolyfillConstructedStylesheets` queues for each shadow
+// root.
+export function logRejection(promise: Promise<unknown>) {
+  promise.catch((error: unknown) => {
+    // eslint-disable-next-line no-console
+    console.error(error);
+  });
+}
+
 // Checks whether a node is a shadow root without assuming that the global
 // `ShadowRoot` exists: some environments (e.g. partial DOM shims) provide
 // `document` but no `ShadowRoot`, and a bare `instanceof` would throw there.
