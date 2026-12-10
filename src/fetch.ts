@@ -106,14 +106,60 @@ export function hasInlineAnchorStyles(el: HTMLElement) {
   }
   return inlineAnchorStylesRegex.test(el.getAttribute('style') ?? '');
 }
+
+// Returns the elements whose inline styles may need to be polyfilled, without
+// duplicates.
+//
+// With `excludeInlineStyles`, these are the elements in `elements` and their
+// descendants. Otherwise, these are all elements in the document, plus the
+// descendants of each root in `roots` that is outside the document (a shadow
+// root, or an element inside one). A root element itself is not included,
+// because targets and anchors are only looked up among a root's descendants.
+//
+// The document is always scanned, even when `roots` does not include it: a run
+// scoped to a shadow root (e.g. from `patchAndPolyfillConstructedStylesheets`)
+// still needs the inline styles of a shadow host in the document, such as its
+// `position-anchor`, and the `anchor-name` of the anchor it refers to.
+function getInlineStyleCandidates({
+  elements,
+  excludeInlineStyles,
+  roots,
+}: NormalizedAnchorPositioningPolyfillOptions) {
+  const candidates = new Set<Element>();
+  const addDescendants = (container: ParentNode) => {
+    container.querySelectorAll('[style]').forEach((el) => candidates.add(el));
+  };
+
+  if (excludeInlineStyles) {
+    (elements ?? [])
+      .filter((el) => el instanceof HTMLElement)
+      .forEach((el) => {
+        candidates.add(el);
+        addDescendants(el);
+      });
+  } else {
+    addDescendants(document);
+    // Roots in the document were covered by the scan above.
+    roots
+      .filter((root) => root.getRootNode() !== document)
+      .forEach(addDescendants);
+  }
+  return [...candidates];
+}
+
 // Searches for all elements with inline style attributes that contain
 // declarations used by the polyfill. For each element found, adds a new
 // 'data-has-inline-styles' attribute with a random UUID value, and then formats
 // the styles in the same manner as CSS from style tags.
-function fetchInlineStyles(elements?: HTMLElement[]) {
-  const elementsWithInlineAnchorStyles: HTMLElement[] = (
-    elements ?? Array.from(document.querySelectorAll<HTMLElement>('[style]'))
-  ).filter((el) => el instanceof HTMLElement && hasInlineAnchorStyles(el));
+function fetchInlineStyles(
+  options: NormalizedAnchorPositioningPolyfillOptions,
+) {
+  const elementsWithInlineAnchorStyles = getInlineStyleCandidates(
+    options,
+  ).filter(
+    (el): el is HTMLElement =>
+      el instanceof HTMLElement && hasInlineAnchorStyles(el),
+  );
   const inlineStyles: Partial<StyleData>[] = [];
 
   elementsWithInlineAnchorStyles.forEach((el) => {
@@ -183,11 +229,7 @@ export async function fetchCSS(
       }
     });
 
-  const elementsForInlines = options.excludeInlineStyles
-    ? (options.elements ?? [])
-    : undefined;
-
-  const inlines = fetchInlineStyles(elementsForInlines);
+  const inlines = fetchInlineStyles(options);
 
   // Collect constructed stylesheets adopted on the polyfill roots. Skipped when
   // an explicit `elements` list is provided, as that opts into element-only

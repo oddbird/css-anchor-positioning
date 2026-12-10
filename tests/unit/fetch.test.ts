@@ -247,6 +247,159 @@ describe('fetch styles manually', () => {
   });
 });
 
+describe('fetch inline styles from roots', () => {
+  afterEach(() => {
+    document.head.innerHTML = '';
+    document.body.innerHTML = '';
+  });
+
+  function attachShadowRoot(
+    html: string,
+    container: ParentNode = document.body,
+  ) {
+    const host = document.createElement('div');
+    container.append(host);
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+    shadowRoot.innerHTML = html;
+    return shadowRoot;
+  }
+
+  const cssOf = (styleData: { css: string }[]) => styleData.map((s) => s.css);
+
+  it('collects inline styles inside a shadow root in `roots`', async () => {
+    const shadowRoot = attachShadowRoot(`
+      <div style="anchor-name: --a">Anchor</div>
+      <div style="position: absolute; top: anchor(--a end)">Target</div>
+    `);
+
+    const styleData = await fetchCSS({
+      roots: [document, shadowRoot],
+      positionAreaContainingBlock: true,
+    });
+
+    expect(styleData).toHaveLength(2);
+    expect(
+      shadowRoot.querySelectorAll('[data-has-inline-styles]'),
+    ).toHaveLength(2);
+    expect(cssOf(styleData)).toEqual([
+      expect.stringContaining('anchor-name: --a'),
+      expect.stringContaining('top: anchor(--a end)'),
+    ]);
+  });
+
+  it('still collects light-DOM inline styles when `roots` has only a shadow root', async () => {
+    // A run scoped to a shadow root needs these, e.g. for a `position-anchor`
+    // on the shadow host that refers to an anchor in the light DOM.
+    document.body.innerHTML = '<div style="anchor-name: --light">Light</div>';
+    const shadowRoot = attachShadowRoot(
+      '<div style="anchor-name: --shadow">Shadow</div>',
+    );
+
+    const styleData = await fetchCSS({
+      roots: [shadowRoot],
+      positionAreaContainingBlock: true,
+    });
+
+    expect(cssOf(styleData)).toEqual([
+      expect.stringContaining('anchor-name: --light'),
+      expect.stringContaining('anchor-name: --shadow'),
+    ]);
+  });
+
+  it('collects each element once when roots overlap', async () => {
+    document.body.innerHTML = `
+      <div id="root" style="anchor-name: --root">
+        <div style="anchor-name: --child">Child</div>
+      </div>
+    `;
+    const root = document.getElementById('root')!;
+
+    const styleData = await fetchCSS({
+      roots: [document, root],
+      positionAreaContainingBlock: true,
+    });
+
+    expect(cssOf(styleData)).toEqual([
+      expect.stringContaining('anchor-name: --root'),
+      expect.stringContaining('anchor-name: --child'),
+    ]);
+  });
+
+  it('collects the descendants of an element root inside a shadow root', async () => {
+    // The document scan does not reach into shadow roots, so this element root
+    // is the only way to find the child's styles. The root itself is not
+    // collected: targets and anchors are only looked up among its descendants.
+    const shadowRoot = attachShadowRoot(`
+      <div id="root" style="anchor-name: --root">
+        <div style="anchor-name: --child">Child</div>
+      </div>
+    `);
+    const root = shadowRoot.getElementById('root')!;
+
+    const styleData = await fetchCSS({
+      roots: [root],
+      positionAreaContainingBlock: true,
+    });
+
+    expect(cssOf(styleData)).toEqual([
+      expect.stringContaining('anchor-name: --child'),
+    ]);
+  });
+
+  it('does not collect SVG elements', async () => {
+    document.body.innerHTML = `
+      <svg><rect style="width: 10px; anchor-name: --svg" /></svg>
+      <div style="anchor-name: --html">HTML</div>
+    `;
+
+    const styleData = await fetchCSS({
+      roots: [document],
+      positionAreaContainingBlock: true,
+    });
+
+    expect(cssOf(styleData)).toEqual([
+      expect.stringContaining('anchor-name: --html'),
+    ]);
+  });
+
+  it('collects descendants of `elements` with `excludeInlineStyles`', async () => {
+    document.body.innerHTML = `
+      <div id="wrapper">
+        <div id="anchor" style="anchor-name: --a">Anchor</div>
+        <div style="position: absolute; top: anchor(--a end)">Target</div>
+      </div>
+      <div style="anchor-name: --outside">Outside</div>
+    `;
+    const wrapper = document.getElementById('wrapper')!;
+    const anchor = document.getElementById('anchor')!;
+
+    const styleData = await fetchCSS({
+      roots: [document],
+      // `anchor` is also a descendant of `wrapper`, so it is collected once.
+      elements: [wrapper, anchor],
+      excludeInlineStyles: true,
+      positionAreaContainingBlock: true,
+    });
+
+    expect(cssOf(styleData)).toEqual([
+      expect.stringContaining('anchor-name: --a'),
+      expect.stringContaining('top: anchor(--a end)'),
+    ]);
+  });
+
+  it('collects nothing with `excludeInlineStyles` and no `elements`', async () => {
+    document.body.innerHTML = '<div style="anchor-name: --a">Anchor</div>';
+
+    const styleData = await fetchCSS({
+      roots: [document],
+      excludeInlineStyles: true,
+      positionAreaContainingBlock: true,
+    });
+
+    expect(styleData).toHaveLength(0);
+  });
+});
+
 describe('hasInlineAnchorStyles', () => {
   function elWithStyle(style: string) {
     const el = document.createElement('div');
