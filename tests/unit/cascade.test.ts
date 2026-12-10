@@ -95,6 +95,68 @@ describe('cascadeCSS', () => {
   });
 });
 
+describe('cascadeCSS on its own output', () => {
+  const shifted = (property: string) => SHIFTED_PROPERTIES[property];
+
+  it('gives the same result when run again', () => {
+    const firstRun = cascadeCSSForTest(
+      '#t{anchor-name:--a;inset:10px 20px;margin:5px}',
+    );
+    expect(cascadeCSSForTest(firstRun)).toBe(firstRun);
+  });
+
+  it('gives the same result when run again with `!important`', () => {
+    const css = cascadeCSSForTest(
+      '#t{anchor-name:--a!important;anchor-name:--b}',
+    );
+    // `--a` wins in native CSS, so its shifted copy must keep `!important`.
+    expect(css).toContain(`${shifted('anchor-name')}:--a!important`);
+    expect(css).toContain(`${shifted('anchor-name')}:--b`);
+    expect(cascadeCSSForTest(css)).toBe(css);
+  });
+
+  it('keeps an author longhand after the shorthand in effect', () => {
+    const css = cascadeCSSForTest('#t{inset:1px;top:anchor(--a bottom)}');
+    // The expanded `top:1px` comes before the author's `top`, so the author's
+    // `top` still wins.
+    expect(css.indexOf('top:1px')).toBeLessThan(
+      css.indexOf('top:anchor(--a bottom)'),
+    );
+    expect(css.indexOf(`${shifted('top')}:1px`)).toBeLessThan(
+      css.indexOf(`${shifted('top')}:anchor(--a bottom)`),
+    );
+    expect(cascadeCSSForTest(css)).toBe(css);
+  });
+
+  it('inserts the longhands directly after the shorthand', () => {
+    const css = cascadeCSSForTest('#t{inset:1px 2px;color:red}');
+    expect(css).toMatch(
+      /^#t\{inset:1px 2px;top:1px;right:2px;bottom:1px;left:2px;color:red;/,
+    );
+  });
+
+  it('does not expand again when the longhands have different values', () => {
+    // The parse step rewrites each `anchor()` to a different `var()` in the
+    // shorthand and in each longhand, so the longhands written by an earlier
+    // run no longer match the shorthand's values.
+    const css =
+      '#t{inset:var(--s) 0;top:var(--t);right:0;bottom:var(--b);left:0}';
+    const result = cascadeCSSForTest(css);
+    expect(result.match(/(?<!-)top:/g)).toHaveLength(1);
+    expect(cascadeCSSForTest(result)).toBe(result);
+  });
+
+  it('expands when the longhands after the shorthand differ in `!important`', () => {
+    // All four longhands follow the shorthand, so only the `!important` check
+    // stops them from counting as already expanded.
+    const css = cascadeCSSForTest(
+      '#t{inset:1px!important;top:2px;right:2px;bottom:2px;left:2px}',
+    );
+    expect(css).toContain('top:1px!important');
+    expect(css).toContain(`${shifted('top')}:1px!important`);
+  });
+});
+
 describe('expandInsetShorthands', () => {
   it.each([
     [

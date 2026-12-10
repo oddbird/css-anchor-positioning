@@ -537,6 +537,29 @@ export function getPositionTryRules(node: Atrule) {
   return {};
 }
 
+/**
+ * Remove the fallback rules that an earlier run of the polyfill added to the
+ * top of a stylesheet, so a repeated run does not add another copy. Each run
+ * scopes its rules to a new random `data-anchor-polyfill` value, so the rules
+ * from earlier runs never match again. Only the polyfill writes these
+ * selectors.
+ */
+function removeGeneratedFallbackRules(ast: CssNode) {
+  let removed = false;
+  if (ast.type === 'StyleSheet') {
+    ast.children.forEach((node, item, list) => {
+      if (
+        node.type === 'Rule' &&
+        generateCSS(node.prelude).startsWith('[data-anchor-polyfill=')
+      ) {
+        list.remove(item);
+        removed = true;
+      }
+    });
+  }
+  return removed;
+}
+
 export function parsePositionFallbacks(styleData: StyleData[]) {
   const fallbacks: Fallbacks = {};
   const fallbackTargets: FallbackTargets = {};
@@ -563,9 +586,9 @@ export function parsePositionFallbacks(styleData: StyleData[]) {
   // Then, find all `position-try` and related declarations,
   // and add in block contents (scoped to unique data-attrs)
   for (const styleObj of styleData) {
-    let changed = false;
     const fallbacksAdded = new Set();
     const ast = getAST(styleObj.css);
+    let changed = removeGeneratedFallbackRules(ast);
     walk(ast, {
       visit: 'Declaration',
       enter(node) {

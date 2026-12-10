@@ -295,3 +295,107 @@ describe('polyfill', () => {
     expect(cssParseErrors).toHaveLength(1);
   });
 });
+
+describe('polyfill run more than once', () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  it('does not grow inline `style` attributes', async () => {
+    // See https://github.com/oddbird/css-anchor-positioning/issues/461.
+    document.body.innerHTML = `
+      <div id="anchor" style="anchor-name: --a; width: 100px">Anchor</div>
+      <div id="target"
+           style="position: absolute; inset: anchor(--a bottom) 0; left: anchor(--a right)">
+        Target
+      </div>
+    `;
+    const styles = () =>
+      ['anchor', 'target'].map((id) =>
+        document.getElementById(id)!.getAttribute('style'),
+      );
+
+    const runs: (string | null)[][] = [];
+    for (let run = 0; run < 4; run++) {
+      await polyfill();
+      runs.push(styles());
+    }
+
+    // The first run's output is reformatted once by the second run (spaces are
+    // removed), so compare from the second run on.
+    runs[1].forEach((style, i) =>
+      expect(style!.length).toBeLessThanOrEqual(runs[0][i]!.length),
+    );
+    expect(runs[2]).toEqual(runs[1]);
+    expect(runs[3]).toEqual(runs[1]);
+  });
+
+  it('does not grow stylesheets with `position-try` fallbacks', async () => {
+    document.head.innerHTML = `
+      <style id="styles">
+        #anchor { anchor-name: --a; width: 100px; }
+        #target {
+          position: absolute;
+          position-anchor: --a;
+          top: anchor(bottom);
+          position-try-fallbacks: --up, flip-inline;
+        }
+        @position-try --up {
+          top: auto;
+          bottom: anchor(top);
+        }
+      </style>
+    `;
+    document.body.innerHTML = `
+      <div id="anchor">Anchor</div>
+      <div id="target">Target</div>
+    `;
+    const runs: string[] = [];
+    try {
+      for (let run = 0; run < 4; run++) {
+        await polyfill();
+        runs.push(
+          document
+            .getElementById('styles')!
+            .textContent! // Each run scopes its fallback rules to new random ids.
+            .replace(/-try-[\w-]+/g, '-try-ID')
+            .replace(/--anchor-[\w-]+/g, '--anchor-ID'),
+        );
+      }
+    } finally {
+      document.head.replaceChildren();
+    }
+
+    // One rule for each fallback: `--up` and `flip-inline`.
+    expect(runs[1].match(/\[data-anchor-polyfill=/g)).toHaveLength(2);
+    expect(runs[2]).toEqual(runs[1]);
+    expect(runs[3]).toEqual(runs[1]);
+  });
+
+  it.each([true, false, 'auto'] as const)(
+    'does not grow inline `position-area` styles (positionAreaContainingBlock: %s)',
+    async (positionAreaContainingBlock) => {
+      document.body.innerHTML = `
+        <div style="anchor-name: --a; width: 100px">Anchor</div>
+        <div id="target"
+             style="position: absolute; position-anchor: --a; position-area: bottom">
+          Target
+        </div>
+      `;
+      const runs: string[] = [];
+      for (let run = 0; run < 4; run++) {
+        await polyfill({ positionAreaContainingBlock });
+        runs.push(
+          document
+            .getElementById('target')!
+            .getAttribute('style')!
+            // Each run gives the `position-area` declaration a new random id.
+            .replace(/--pa-declaration-[\w-]+/, '--pa-declaration-ID'),
+        );
+      }
+
+      expect(runs[2]).toEqual(runs[1]);
+      expect(runs[3]).toEqual(runs[1]);
+    },
+  );
+});
