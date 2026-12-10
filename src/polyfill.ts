@@ -682,7 +682,10 @@ export interface AnchorPositioningPolyfillOptions {
   // positions
   useAnimationFrame?: boolean;
 
-  // An array of explicitly targeted elements to polyfill
+  // An array of explicitly targeted elements to polyfill. Any `<link>` and
+  // `<style>` elements in it are polyfilled. Without `excludeInlineStyles`,
+  // all inline styles in the document and in `roots` are polyfilled too. With
+  // it, only the inline styles on these elements and their descendants are.
   elements?: HTMLElement[];
 
   /**
@@ -695,8 +698,9 @@ export interface AnchorPositioningPolyfillOptions {
   // or set to `false`, the polyfill will be applied to all elements that have
   // eligible inline styles, regardless of whether the `elements` option is
   // defined. When set to `true`, elements with eligible inline styles listed
-  // in the `elements` option will still be polyfilled, but no other elements
-  // in the document will be implicitly polyfilled.
+  // in the `elements` option (or descendants of a listed element) will still
+  // be polyfilled, but no other elements in the document will be implicitly
+  // polyfilled.
   excludeInlineStyles?: boolean;
 
   /**
