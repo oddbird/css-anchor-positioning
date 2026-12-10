@@ -224,6 +224,22 @@ describe('patchAndPolyfillConstructedStylesheets', () => {
     );
   });
 
+  it.each(['ShadowRoot', 'CSSStyleSheet'])(
+    'does not throw when there is no global `%s`',
+    async (name) => {
+      const { patchAndPolyfillConstructedStylesheets } =
+        await loadShadowModule();
+      const descriptor = Object.getOwnPropertyDescriptor(globalThis, name)!;
+      try {
+        Reflect.deleteProperty(globalThis, name);
+
+        expect(() => patchAndPolyfillConstructedStylesheets()).not.toThrow();
+      } finally {
+        Object.defineProperty(globalThis, name, descriptor);
+      }
+    },
+  );
+
   it('does not run the polyfill when no stylesheets are adopted', async () => {
     const { patchAndPolyfillConstructedStylesheets } = await loadShadowModule();
     patchAndPolyfillConstructedStylesheets();

@@ -147,14 +147,17 @@ export function patchAndPolyfillConstructedStylesheets(
 
   // Patch `replaceSync` to capture the source text of constructed stylesheets
   // so the polyfill can later re-parse it.
-  if (CSSStyleSheet.prototype.replaceSync === originalReplaceSync) {
+  if (
+    typeof CSSStyleSheet !== 'undefined' &&
+    CSSStyleSheet.prototype.replaceSync === originalReplaceSync
+  ) {
     CSSStyleSheet.prototype.replaceSync = function (text: string) {
       captureAdoptedStylesheetText(this, text);
       return originalReplaceSync.call(this, text);
     };
   }
 
-  if (adoptedStyleSheetsPatched) {
+  if (adoptedStyleSheetsPatched || typeof ShadowRoot === 'undefined') {
     return;
   }
 
