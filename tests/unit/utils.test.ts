@@ -4,6 +4,7 @@ import {
   cssParseErrors,
   getAST,
   getRootStyleContainer,
+  isShadowRoot,
   splitCommaList,
 } from '../../src/utils.js';
 
@@ -91,5 +92,33 @@ describe('getRootStyleContainer', () => {
     // No stylesheet reaches a detached tree, so there is no container whose
     // rules could apply; `document.head` would silently never match.
     expect(getRootStyleContainer(document.createElement('div'))).toBe(null);
+  });
+});
+
+describe('isShadowRoot', () => {
+  it('returns true only for a shadow root', () => {
+    const host = document.createElement('div');
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+
+    expect(isShadowRoot(shadowRoot)).toBe(true);
+    expect(isShadowRoot(document)).toBe(false);
+    expect(isShadowRoot(host)).toBe(false);
+  });
+
+  it('returns false without throwing when there is no global `ShadowRoot`', () => {
+    const descriptor = Object.getOwnPropertyDescriptor(
+      globalThis,
+      'ShadowRoot',
+    )!;
+    const host = document.createElement('div');
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+    try {
+      Reflect.deleteProperty(globalThis, 'ShadowRoot');
+
+      expect(isShadowRoot(shadowRoot)).toBe(false);
+      expect(getRootStyleContainer(document)).toBe(document.head);
+    } finally {
+      Object.defineProperty(globalThis, 'ShadowRoot', descriptor);
+    }
   });
 });
