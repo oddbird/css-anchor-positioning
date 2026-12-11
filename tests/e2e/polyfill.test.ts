@@ -1,5 +1,8 @@
 import { expect, type Page, test } from '@playwright/test';
 
+// Type-only: the entry is imported dynamically at runtime from a path the dev
+// server resolves (see below), which would otherwise be typed `any`.
+import type * as fnModule from '../../src/index-fn.js';
 import { expectWithinOne } from './utils.js';
 
 test.beforeEach(async ({ page }) => {
@@ -248,6 +251,193 @@ test('applies polyfill for `@position-fallback`', async ({ page }) => {
 
   await expect(target).toHaveCSS('width', '100px');
   await expect(target).toHaveCSS('height', '100px');
+});
+
+// Run the polyfill again. The demo button is disabled after the first run, so
+// import the same module the demo page uses.
+async function runPolyfill(page: Page) {
+  await page.evaluate(async () => {
+    // Resolved by the Vite dev server at runtime; the indirection keeps `tsc`
+    // and the import linter from trying to resolve it statically. The cast
+    // restores the type checking that a non-literal `import()` gives up.
+    const fnEntry = '/src/index-fn.ts';
+    const { default: polyfill } = (await import(fnEntry)) as typeof fnModule;
+    await polyfill();
+  });
+}
+
+// Replace the demo page's styles and content with a small fixture: an anchor
+// and a target in a 400px box.
+async function setFallbackFixture(page: Page, css: string) {
+  await page.evaluate((css) => {
+    document
+      .querySelectorAll('link[rel=stylesheet], style')
+      .forEach((el) => el.remove());
+    document.body.innerHTML = `
+      <div id="box"><div id="anchor"></div><div id="target" class="t"></div></div>
+    `;
+    const style = document.createElement('style');
+    style.textContent = `
+      #box { position: relative; width: 400px; height: 400px; }
+      #anchor {
+        position: absolute; top: 20px; left: 150px;
+        width: 50px; height: 50px; anchor-name: --a;
+      }
+      #target {
+        position: absolute; position-anchor: --a; width: 100px;
+        bottom: anchor(top); left: anchor(left);
+      }
+      ${css}
+    `;
+    document.head.append(style);
+  }, css);
+}
+
+// The target's top edge, relative to the box
+async function getTargetTop(page: Page) {
+  return page.evaluate(
+    () =>
+      document.getElementById('target')!.getBoundingClientRect().top -
+      document.getElementById('box')!.getBoundingClientRect().top,
+  );
+}
+
+test('applies `@position-try` fallbacks after the polyfill runs twice', async ({
+  page,
+}) => {
+  const targetSel = '#my-target-fallback';
+  const target = page.locator(targetSel);
+  await target.scrollIntoViewIfNeeded();
+
+  await applyPolyfill(page);
+  await runPolyfill(page);
+
+  await expect(target).not.toHaveCSS('width', '100px');
+
+  await target.evaluate((node: HTMLElement) => {
+    const scrollContainer = node.closest('.scroll-container') as HTMLElement;
+    scrollContainer.scrollLeft = 180;
+    scrollContainer.scrollTop = 120;
+  });
+
+  await expect(target).toHaveCSS('width', '100px');
+  await expect(target).toHaveCSS('height', '100px');
+});
+
+test('does not add fallback listeners when the polyfill runs twice', async ({
+  page,
+}) => {
+  // Count the live `scroll` listeners on each element, by wrapping
+  // `addEventListener` and `removeEventListener` before the page loads.
+  await page.addInitScript(() => {
+    const live = new Map<EventTarget, Set<unknown>>();
+    const add = EventTarget.prototype.addEventListener;
+    const remove = EventTarget.prototype.removeEventListener;
+    EventTarget.prototype.addEventListener = function (
+      type: string,
+      listener: EventListenerOrEventListenerObject | null,
+      options?: boolean | AddEventListenerOptions,
+    ) {
+      if (type === 'scroll') {
+        if (!live.has(this)) live.set(this, new Set());
+        live.get(this)!.add(listener);
+      }
+      add.call(this, type, listener, options);
+    };
+    EventTarget.prototype.removeEventListener = function (
+      type: string,
+      listener: EventListenerOrEventListenerObject | null,
+      options?: boolean | EventListenerOptions,
+    ) {
+      if (type === 'scroll') live.get(this)?.delete(listener);
+      remove.call(this, type, listener, options);
+    };
+    (window as unknown as { scrollListeners: typeof live }).scrollListeners =
+      live;
+  });
+  await page.goto('/');
+
+  const countListeners = () =>
+    page.evaluate(() => {
+      const container = document
+        .getElementById('my-target-fallback')!
+        .closest('.scroll-container')!;
+      const live = (
+        window as unknown as {
+          scrollListeners: Map<EventTarget, Set<unknown>>;
+        }
+      ).scrollListeners;
+      return live.get(container)?.size ?? 0;
+    });
+
+  const counts: number[] = [];
+  for (let run = 0; run < 3; run++) {
+    await runPolyfill(page);
+    counts.push(await countListeners());
+  }
+
+  expect(counts[0]).toBeGreaterThan(0);
+  expect(counts[1]).toBe(counts[0]);
+  expect(counts[2]).toBe(counts[0]);
+});
+
+test('applies fallbacks when two selectors give a target fallbacks', async ({
+  page,
+}) => {
+  // The target overflows the top of the box. `--good` fits and `--bad` does
+  // not. Each selector starts its own fallback loop for the target.
+  await setFallbackFixture(
+    page,
+    `
+      #target { height: 100px; position-try-fallbacks: --good; }
+      .t { position-try-fallbacks: --bad; }
+      @position-try --good { bottom: auto; top: anchor(bottom); }
+      @position-try --bad { bottom: auto; top: -500px; }
+    `,
+  );
+  await runPolyfill(page);
+
+  await expect(page.locator('#target')).toHaveAttribute(
+    'data-anchor-polyfill',
+    /^--good-try-/,
+  );
+  expect(await getTargetTop(page)).toBeCloseTo(70, 0);
+});
+
+test('keeps the last fallback that fit when the polyfill runs again', async ({
+  page,
+}) => {
+  await setFallbackFixture(
+    page,
+    `
+      #target { height: 250px; position-try-fallbacks: --below; }
+      @position-try --below { bottom: auto; top: anchor(bottom); }
+    `,
+  );
+  const target = page.locator('#target');
+  const moveAnchor = (top: string) =>
+    page.evaluate((top) => {
+      document.getElementById('anchor')!.style.top = top;
+    }, top);
+
+  await runPolyfill(page);
+  await expect(target).toHaveAttribute('data-anchor-polyfill', /^--below-try-/);
+  const firstId = await target.getAttribute('data-anchor-polyfill');
+  await expect.poll(() => getTargetTop(page)).toBeCloseTo(70, 0);
+
+  // Now neither position fits, so the target keeps `--below`, the last
+  // fallback that fit.
+  await moveAnchor('180px');
+  await expect.poll(() => getTargetTop(page)).toBeCloseTo(230, 0);
+
+  await runPolyfill(page);
+  await moveAnchor('200px');
+
+  // The target still uses `--below`, with this run's id, and follows the
+  // anchor.
+  await expect(target).toHaveAttribute('data-anchor-polyfill', /^--below-try-/);
+  expect(await target.getAttribute('data-anchor-polyfill')).not.toBe(firstId);
+  await expect.poll(() => getTargetTop(page)).toBeCloseTo(250, 0);
 });
 
 test('applies `@position-try` fallback for a fixed-positioned target', async ({

@@ -346,6 +346,8 @@ export const resolveAxisInsetValues = (
 async function applyAnchorPositions(
   declarations: AnchorFunctionDeclaration,
   useAnimationFrame = false,
+  // Called with each loop's cleanup, for loops that a later run replaces.
+  onLoop?: (target: HTMLElement, cleanup: () => void) => void,
 ) {
   const root = document.documentElement;
 
@@ -495,7 +497,7 @@ async function applyAnchorPositions(
             { animationFrame: useAnimationFrame },
           );
         } else {
-          autoUpdate(
+          const cleanup = autoUpdate(
             anchor,
             target,
             async () => {
@@ -516,6 +518,7 @@ async function applyAnchorPositions(
             },
             { animationFrame: useAnimationFrame },
           );
+          onLoop?.(target, cleanup);
         }
       } else if (isAnchorFunction(anchorValue)) {
         // Use fallback value
@@ -585,9 +588,64 @@ function checkOverflow(target: HTMLElement, offsetParent: HTMLElement) {
   };
 }
 
+// Each run of the polyfill generates the fallback rules again, with new ids, and
+// starts new loops for them. For each target, this keeps the run that made its
+// fallback loops, and their cleanups. See
+// https://github.com/oddbird/css-anchor-positioning/issues/496.
+interface FallbackRun {
+  // All the fallbacks of each target in the run
+  fallbacks: Map<HTMLElement, TryBlock[]>;
+}
+const fallbackLoops = new WeakMap<
+  HTMLElement,
+  { run: FallbackRun; cleanups: (() => void)[] }
+>();
+
+// Keep a loop for a target's fallbacks. The first loop that a run keeps for a
+// target stops the loops of earlier runs: they would keep setting the earlier
+// run's `data-anchor-polyfill` ids, and the `anchor()` values in their rules.
+// Call this right after the loop starts, with no `await` in between, so a run
+// that overlaps this one cannot leave a loop running.
+function keepFallbackLoop(
+  target: HTMLElement,
+  run: FallbackRun,
+  cleanup: () => void,
+) {
+  const kept = fallbackLoops.get(target);
+  if (kept?.run === run) {
+    kept.cleanups.push(cleanup);
+    return;
+  }
+  kept?.cleanups.forEach((fn) => fn());
+  fallbackLoops.set(target, { run, cleanups: [cleanup] });
+  useNewFallbackIds(target, run.fallbacks.get(target) ?? []);
+}
+
+// Change the target's fallback attributes from the earlier run's ids to the
+// ids this run gives the same fallbacks, so the fallback that last fit still
+// applies. Each id ends in 12 random characters.
+function useNewFallbackIds(target: HTMLElement, fallbacks: TryBlock[]) {
+  for (const attr of [
+    'data-anchor-polyfill',
+    'data-anchor-polyfill-last-successful',
+  ]) {
+    const uuid = target.getAttribute(attr);
+    if (!uuid) continue;
+    const match = fallbacks.find(
+      (fallback) => fallback.uuid.slice(0, -12) === uuid.slice(0, -12),
+    );
+    if (match) {
+      target.setAttribute(attr, match.uuid);
+    } else {
+      target.removeAttribute(attr);
+    }
+  }
+}
+
 async function applyPositionFallbacks(
   targetSel: string,
   fallbacks: TryBlock[],
+  run: FallbackRun,
   useAnimationFrame = false,
 ) {
   if (!fallbacks.length) {
@@ -600,7 +658,7 @@ async function applyPositionFallbacks(
     let checking = false;
     const offsetParent = await getOffsetParent(target);
 
-    autoUpdate(
+    const cleanup = autoUpdate(
       // We're just checking whether the target element overflows, so we don't
       // care about the position of the anchor element in this case. Passing in
       // an empty object instead of a reference element avoids unnecessarily
@@ -655,14 +713,37 @@ async function applyPositionFallbacks(
       },
       { animationFrame: useAnimationFrame, layoutShift: false },
     );
+    keepFallbackLoop(target, run, cleanup);
   }
 }
 
+const isFallbackRuleSelector = (selector: string) =>
+  selector.startsWith('[data-anchor-polyfill=');
+
 async function position(rules: AnchorPositions, useAnimationFrame = false) {
-  for (const pos of Object.values(rules)) {
+  const run: FallbackRun = { fallbacks: new Map() };
+  for (const [targetSel, pos] of Object.entries(rules)) {
+    if (!pos.fallbacks?.length) continue;
+    const targets: NodeListOf<HTMLElement> =
+      document.querySelectorAll(targetSel);
+    for (const target of targets) {
+      run.fallbacks.set(target, [
+        ...(run.fallbacks.get(target) ?? []),
+        ...pos.fallbacks,
+      ]);
+    }
+  }
+
+  for (const [targetSel, pos] of Object.entries(rules)) {
     // Handle `anchor()` and `anchor-size()` functions and `position-area`
     // properties..
-    await applyAnchorPositions(pos.declarations ?? {}, useAnimationFrame);
+    await applyAnchorPositions(
+      pos.declarations ?? {},
+      useAnimationFrame,
+      isFallbackRuleSelector(targetSel)
+        ? (target, cleanup) => keepFallbackLoop(target, run, cleanup)
+        : undefined,
+    );
   }
 
   for (const [targetSel, position] of Object.entries(rules)) {
@@ -670,6 +751,7 @@ async function position(rules: AnchorPositions, useAnimationFrame = false) {
     await applyPositionFallbacks(
       targetSel,
       position.fallbacks ?? [],
+      run,
       useAnimationFrame,
     );
   }

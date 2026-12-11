@@ -143,7 +143,7 @@ function isPositionTryDeclaration(node: CssNode): node is DeclarationWithValue {
   return node.type === 'Declaration' && node.property === 'position-try';
 }
 
-function isPositionTryAtRule(node: CssNode): node is AtRuleRaw {
+export function isPositionTryAtRule(node: CssNode): node is AtRuleRaw {
   return node.type === 'Atrule' && node.name === 'position-try';
 }
 

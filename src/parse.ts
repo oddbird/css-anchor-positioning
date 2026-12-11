@@ -17,7 +17,11 @@ import {
   querySelectorAllRoots,
   type Selector,
 } from './dom.js';
-import { parsePositionFallbacks, type PositionTryOrder } from './fallback.js';
+import {
+  isPositionTryAtRule,
+  parsePositionFallbacks,
+  type PositionTryOrder,
+} from './fallback.js';
 import type {
   AnchorPositioningRoot,
   NormalizedAnchorPositioningPolyfillOptions,
@@ -378,12 +382,20 @@ export async function parseCSS(
         }
       }
 
-      // Parse `anchor()` function
+      // Parse `anchor()` function. The `anchor()` functions in a
+      // `@position-try` block are not rewritten, because the block is a
+      // template: `parsePositionFallbacks` copies it into the generated rules
+      // on each run. If it were rewritten, a later run would copy `var()`
+      // references that nothing sets. See
+      // https://github.com/oddbird/css-anchor-positioning/issues/496.
+      const inPositionTry = this.atrule && isPositionTryAtRule(this.atrule);
       const {
         prop,
         data,
         changed: updated,
-      } = getAnchorFunctionData(node, this.declaration);
+      } = inPositionTry
+        ? { prop: undefined, data: undefined, changed: false }
+        : getAnchorFunctionData(node, this.declaration);
       if (prop && data && selectors.length) {
         // This will override earlier declarations
         // with the same exact rule selector
