@@ -128,6 +128,14 @@ describe('cascadeCSS on its own output', () => {
     expect(cascadeCSSForTest(css)).toBe(css);
   });
 
+  it('gives the same result when run again with `inset-block` and `inset-inline`', () => {
+    const firstRun = cascadeCSSForTest(
+      '#t{inset-block:1px 2px;inset-inline:anchor(--a left)}',
+    );
+    expect(firstRun).toContain('inset-block-start:1px;inset-block-end:2px');
+    expect(cascadeCSSForTest(firstRun)).toBe(firstRun);
+  });
+
   it('inserts the longhands directly after the shorthand', () => {
     const css = cascadeCSSForTest('#t{inset:1px 2px;color:red}');
     expect(css).toMatch(

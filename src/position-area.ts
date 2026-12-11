@@ -613,18 +613,21 @@ export function getPositionAreaDeclaration(
  * This matters for inline styles, which are read back from the `style`
  * attribute that an earlier run wrote. Only the polyfill writes these
  * declarations: each one either sets `POSITION_AREA_CASCADE_PROPERTY` or reads
- * a `--pa-value-*` property, and those names contain `INSTANCE_UUID`.
+ * a `--pa-value-*` property, and those names contain `INSTANCE_UUID`. If the
+ * block has more than one `position-area` declaration, this also removes the
+ * set added for an earlier one in the same run. That is intended, because the
+ * last `position-area` declaration wins.
  */
 function removePositionAreaDeclarationBlockStyles(block: Block) {
   const valueProperties = [...paValueProperties.values()];
   block.children.forEach((child, item, list) => {
-    if (
-      isDeclaration(child) &&
-      (child.property === POSITION_AREA_CASCADE_PROPERTY ||
-        valueProperties.some((name) =>
-          generateCSS(child.value).includes(`var(${name}`),
-        ))
-    ) {
+    if (!isDeclaration(child)) return;
+    if (child.property === POSITION_AREA_CASCADE_PROPERTY) {
+      list.remove(item);
+      return;
+    }
+    const value = generateCSS(child.value);
+    if (valueProperties.some((name) => value.includes(`var(${name}`))) {
       list.remove(item);
     }
   });

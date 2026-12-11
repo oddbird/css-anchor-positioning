@@ -537,12 +537,16 @@ export function getPositionTryRules(node: Atrule) {
   return {};
 }
 
+const GENERATED_FALLBACK_SELECTOR =
+  /^\[data-anchor-polyfill=".*-try-[\w-]{12}"\]$/;
+
 /**
  * Remove the fallback rules that an earlier run of the polyfill added to the
  * top of a stylesheet, so a repeated run does not add another copy. Each run
  * scopes its rules to a new random `data-anchor-polyfill` value, so the rules
- * from earlier runs never match again. Only the polyfill writes these
- * selectors.
+ * from earlier runs never match again. Only a rule whose whole selector is a
+ * generated `data-anchor-polyfill` value (ending in `-try-` and a 12-character
+ * id) is removed, so author rules that use the attribute are kept.
  */
 function removeGeneratedFallbackRules(ast: CssNode) {
   let removed = false;
@@ -550,7 +554,7 @@ function removeGeneratedFallbackRules(ast: CssNode) {
     ast.children.forEach((node, item, list) => {
       if (
         node.type === 'Rule' &&
-        generateCSS(node.prelude).startsWith('[data-anchor-polyfill=')
+        GENERATED_FALLBACK_SELECTOR.test(generateCSS(node.prelude))
       ) {
         list.remove(item);
         removed = true;

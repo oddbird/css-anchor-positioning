@@ -231,6 +231,7 @@ function expandInsetShorthands(
   for (const { property } of declarations) {
     const existing = next?.data;
     if (
+      !next ||
       !existing ||
       !isDeclaration(existing) ||
       existing.property !== property ||
@@ -239,12 +240,14 @@ function expandInsetShorthands(
       alreadyExpanded = false;
       break;
     }
-    next = next!.next;
+    next = next.next;
   }
   if (alreadyExpanded) {
     return { updated: false };
   }
 
+  // `insertData` needs an item to insert before, so if the shorthand is the
+  // last declaration, append the longhands instead.
   const before = item.next;
   for (const { property, value } of declarations) {
     const declaration: CssNode = {
@@ -264,21 +267,23 @@ function expandInsetShorthands(
   return { updated: true };
 }
 
+const SHIFTED_PROPERTY_NAMES = new Set(Object.values(SHIFTED_PROPERTIES));
+
 /**
  * Remove the shifted custom property declarations that an earlier run of the
  * polyfill added, so they can be generated again from the author's
  * declarations without adding another copy each time. This matters for inline
  * styles, which are read back from the `style` attribute that an earlier run
  * wrote. Only the polyfill writes these properties: their names contain
- * `INSTANCE_UUID`.
+ * `INSTANCE_UUID`. This must be a separate walk before the main one, because
+ * the main walk appends new shifted properties that must not be removed.
  */
 function removeShiftedProperties(ast: CssNode) {
-  const shifted = new Set(Object.values(SHIFTED_PROPERTIES));
   let removed = false;
   walk(ast, {
     visit: 'Declaration',
     enter(node, item, list) {
-      if (shifted.has(node.property) && item && list) {
+      if (SHIFTED_PROPERTY_NAMES.has(node.property) && item && list) {
         list.remove(item);
         removed = true;
       }
@@ -305,11 +310,9 @@ export function cascadeCSS(
       visit: 'Declaration',
       enter(node, item, list) {
         const block = this.rule?.block;
-        const { updated: shorthandUpdated } = expandInsetShorthands(
-          node,
-          block ? item : undefined,
-          block ? list : undefined,
-        );
+        const { updated: shorthandUpdated } = block
+          ? expandInsetShorthands(node, item, list)
+          : { updated: false };
         const { updated } = shiftUnsupportedProperties(node, block);
         if (updated || shorthandUpdated) {
           changed = true;
