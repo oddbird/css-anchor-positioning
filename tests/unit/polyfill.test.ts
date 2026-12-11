@@ -208,13 +208,22 @@ describe('getPixelValue [anchor-size() fn]', () => {
     targetEl: document.createElement('test'),
   };
 
+  const originalGetComputedStyle = window.getComputedStyle;
   beforeAll(() => {
     Object.defineProperty(window, 'getComputedStyle', {
+      configurable: true,
       value: () => ({
         getPropertyValue: () => {
           return 'horizontal-tb';
         },
       }),
+    });
+  });
+  // Restore it, so that later tests in this file read real computed styles.
+  afterAll(() => {
+    Object.defineProperty(window, 'getComputedStyle', {
+      configurable: true,
+      value: originalGetComputedStyle,
     });
   });
 
@@ -302,31 +311,56 @@ describe('polyfill with `position-try-fallbacks`', () => {
     document.body.replaceChildren();
   });
 
-  it('handles a try tactic on a target selected with quotes', async () => {
-    document.head.innerHTML = `
-      <style>
-        #anchor { anchor-name: --a; }
-        [data-x="y"] {
-          position: absolute;
-          position-anchor: --a;
-          top: anchor(bottom);
-          position-try-fallbacks: flip-block;
-        }
-      </style>
-    `;
-    document.body.innerHTML = `
-      <div id="anchor">Anchor</div>
-      <div data-x="y">Target</div>
-    `;
-
-    const rules = await polyfill();
-
-    expect(rules['[data-x="y"]'].fallbacks).toHaveLength(1);
-    // The quotes in the generated id are escaped in the generated selector.
-    expect(document.head.textContent).toContain(
-      '[data-anchor-polyfill="[data-x=\\"y\\"]-flip-block-try-',
+  // Each generated fallback rule must resolve its `anchor()` for the targets
+  // that use it. That only works if the generated selector still matches its
+  // key in `fallbackTargets` after it is parsed again.
+  const expectFallbackRulesResolved = (
+    rules: Awaited<ReturnType<typeof polyfill>>,
+    targets: Element[],
+  ) => {
+    const fallbackRules = Object.entries(rules).filter(([selector]) =>
+      selector.startsWith('[data-anchor-polyfill='),
     );
-  });
+    expect(fallbackRules.length).toBeGreaterThan(0);
+    for (const [, { declarations }] of fallbackRules) {
+      const resolved = declarations?.bottom?.map((fn) => fn.targetEl);
+      expect(resolved?.length).toBeGreaterThan(0);
+      for (const targetEl of resolved ?? []) {
+        expect(targets).toContain(targetEl);
+      }
+    }
+  };
+
+  it.each([
+    ['[data-x="y"]', '<div data-x="y">Target</div>', '[data-x=\\"y\\"]'],
+    ['.a\\:b', '<div class="a:b">Target</div>', '.a\\\\:b'],
+  ])(
+    'handles a try tactic on the target selector %s',
+    async (selector, html, escaped) => {
+      document.head.innerHTML = `
+        <style>
+          #anchor { anchor-name: --a; }
+          ${selector} {
+            position: absolute;
+            position-anchor: --a;
+            top: anchor(bottom);
+            position-try-fallbacks: flip-block;
+          }
+        </style>
+      `;
+      document.body.innerHTML = `<div id="anchor">Anchor</div>${html}`;
+
+      const rules = await polyfill();
+
+      expect(rules[selector].fallbacks).toHaveLength(1);
+      // Quotes and backslashes in the generated id are escaped in the
+      // generated selector.
+      expect(document.head.textContent).toContain(
+        `[data-anchor-polyfill="${escaped}-flip-block-try-`,
+      );
+      expectFallbackRulesResolved(rules, [document.body.lastElementChild!]);
+    },
+  );
 
   it('handles inline `position-try-fallbacks`', async () => {
     document.head.innerHTML = `
@@ -355,6 +389,10 @@ describe('polyfill with `position-try-fallbacks`', () => {
     expect(fallbacks('flip')).toHaveLength(1);
     expect(fallbacks('up-1')).toHaveLength(1);
     expect(fallbacks('up-2')).toHaveLength(1);
+    expectFallbackRulesResolved(
+      rules,
+      ['flip', 'up-1', 'up-2'].map((id) => document.getElementById(id)!),
+    );
 
     // The generated fallback rules are not written into the inline styles.
     for (const id of ['flip', 'up-1', 'up-2']) {

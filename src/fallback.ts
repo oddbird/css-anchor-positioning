@@ -557,8 +557,12 @@ function getFallbackSelector(uuid: string) {
 }
 
 // Whether the style data holds an element's inline styles, rather than a
-// stylesheet. See `fetchInlineStyles`.
-function isInlineStyleData({ el, sheet }: StyleData) {
+// stylesheet. See `fetchInlineStyles`. This follows the same order of checks as
+// `transformCSS`.
+function isInlineStyleData(
+  data: StyleData,
+): data is StyleData & { el: HTMLElement } {
+  const { el, sheet } = data;
   return (
     !sheet &&
     el !== undefined &&
@@ -594,7 +598,8 @@ export function parsePositionFallbacks(styleData: StyleData[]) {
   // A rule cannot be written into an inline style, so the fallback rules for
   // targets with inline `position-try-fallbacks` go into a generated `<style>`
   // for each tree instead. It is added to `styleData`, so that later steps
-  // rewrite its `anchor()` functions and write it to the DOM.
+  // rewrite its `anchor()` functions. `transformCSS` adds it to the DOM, so
+  // nothing is left behind if a later step fails.
   const inlineFallbackStyles = new Map<
     StyleContainer,
     { data: StyleData; added: Set<string> }
@@ -606,9 +611,8 @@ export function parsePositionFallbacks(styleData: StyleData[]) {
     if (!styles) {
       const styleEl = document.createElement('style');
       styleEl.setAttribute(POLYFILLED_STYLE_ATTRIBUTE, 'true');
-      container.append(styleEl);
       styles = {
-        data: { el: styleEl, css: '', changed: true },
+        data: { el: styleEl, css: '', changed: true, container },
         added: new Set(),
       };
       inlineFallbackStyles.set(container, styles);
@@ -695,14 +699,17 @@ export function parsePositionFallbacks(styleData: StyleData[]) {
                 anchorPosition.fallbacks.push(fallbacks[name]);
               }
 
-              // Inject the generated `@position-try` block once per stylesheet,
-              // scoped to a unique data-attr.
-              const inlineStyles =
-                isInlineStyleData(styleObj) && styleObj.el
-                  ? getInlineFallbackStyles(styleObj.el)
-                  : undefined;
+              // Inject the generated `@position-try` block once per stylesheet
+              // (or once per tree, for inline styles), scoped to a unique
+              // data-attr.
+              const isInline = isInlineStyleData(styleObj);
+              const inlineStyles = isInline
+                ? getInlineFallbackStyles(styleObj.el)
+                : undefined;
+              // An inline target that is not in a document or shadow root has
+              // nowhere to put the rule, so it is skipped.
               const added = inlineStyles?.added ?? fallbacksAdded;
-              if (!added.has(name)) {
+              if (!(isInline && !inlineStyles) && !added.has(name)) {
                 added.add(name);
 
                 const fallbackRule: Rule = {

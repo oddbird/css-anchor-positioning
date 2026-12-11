@@ -72,6 +72,9 @@ export interface StyleData {
   // The constructed stylesheet this data came from, when the styles were
   // adopted via `adoptedStyleSheets` rather than a `<style>`/`<link>` element.
   sheet?: CSSStyleSheet;
+  // For a `<style>` the polyfill generates: the container to add it to when
+  // it is written to the DOM.
+  container?: StyleContainer;
 }
 
 // The node a polyfill-generated `<style>` is appended to, so its rules apply
