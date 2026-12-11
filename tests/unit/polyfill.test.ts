@@ -295,3 +295,83 @@ describe('polyfill', () => {
     expect(cssParseErrors).toHaveLength(1);
   });
 });
+
+describe('polyfill with `position-try-fallbacks`', () => {
+  afterEach(() => {
+    document.head.replaceChildren();
+    document.body.replaceChildren();
+  });
+
+  it('handles a try tactic on a target selected with quotes', async () => {
+    document.head.innerHTML = `
+      <style>
+        #anchor { anchor-name: --a; }
+        [data-x="y"] {
+          position: absolute;
+          position-anchor: --a;
+          top: anchor(bottom);
+          position-try-fallbacks: flip-block;
+        }
+      </style>
+    `;
+    document.body.innerHTML = `
+      <div id="anchor">Anchor</div>
+      <div data-x="y">Target</div>
+    `;
+
+    const rules = await polyfill();
+
+    expect(rules['[data-x="y"]'].fallbacks).toHaveLength(1);
+    // The quotes in the generated id are escaped in the generated selector.
+    expect(document.head.textContent).toContain(
+      '[data-anchor-polyfill="[data-x=\\"y\\"]-flip-block-try-',
+    );
+  });
+
+  it('handles inline `position-try-fallbacks`', async () => {
+    document.head.innerHTML = `
+      <style>
+        @position-try --up { top: auto; bottom: anchor(top); }
+      </style>
+    `;
+    document.body.innerHTML = `
+      <div style="anchor-name: --a; width: 100px">Anchor</div>
+      <div id="flip" style="position: absolute; position-anchor: --a;
+        top: anchor(bottom); position-try-fallbacks: flip-block">Target</div>
+      <div id="up-1" style="position: absolute; position-anchor: --a;
+        top: anchor(bottom); position-try-fallbacks: --up">Target</div>
+      <div id="up-2" style="position: absolute; position-anchor: --a;
+        top: anchor(bottom); position-try-fallbacks: --up">Target</div>
+    `;
+
+    const rules = await polyfill();
+
+    const fallbacks = (id: string) => {
+      const attr = document
+        .getElementById(id)!
+        .getAttribute('data-has-inline-styles');
+      return rules[`[data-has-inline-styles="${attr}"]`].fallbacks;
+    };
+    expect(fallbacks('flip')).toHaveLength(1);
+    expect(fallbacks('up-1')).toHaveLength(1);
+    expect(fallbacks('up-2')).toHaveLength(1);
+
+    // The generated fallback rules are not written into the inline styles.
+    for (const id of ['flip', 'up-1', 'up-2']) {
+      expect(document.getElementById(id)!.getAttribute('style')).not.toMatch(
+        /[{}]/,
+      );
+    }
+    // They go into a generated `<style>` instead, with each rule added once,
+    // and with their `anchor()` functions rewritten.
+    const generated = [
+      ...document.head.querySelectorAll('style[data-generated-by-polyfill]'),
+    ]
+      .map((el) => el.textContent)
+      .join('');
+    expect(generated.match(/\[data-anchor-polyfill=/g)).toHaveLength(2);
+    expect(generated).toContain('-flip-block-try-');
+    expect(generated).toContain('[data-anchor-polyfill="--up-try-');
+    expect(generated).not.toContain('anchor(');
+  });
+});
