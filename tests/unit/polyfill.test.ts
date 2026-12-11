@@ -208,13 +208,22 @@ describe('getPixelValue [anchor-size() fn]', () => {
     targetEl: document.createElement('test'),
   };
 
+  const originalGetComputedStyle = window.getComputedStyle;
   beforeAll(() => {
     Object.defineProperty(window, 'getComputedStyle', {
+      configurable: true,
       value: () => ({
         getPropertyValue: () => {
           return 'horizontal-tb';
         },
       }),
+    });
+  });
+  // Restore it, so that later tests in this file read real computed styles.
+  afterAll(() => {
+    Object.defineProperty(window, 'getComputedStyle', {
+      configurable: true,
+      value: originalGetComputedStyle,
     });
   });
 
@@ -294,4 +303,156 @@ describe('polyfill', () => {
     await expect(polyfill({ elements: elements1 })).resolves.toBeDefined();
     expect(cssParseErrors).toHaveLength(1);
   });
+});
+
+describe('polyfill run more than once', () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  it('does not grow inline `style` attributes', async () => {
+    // See https://github.com/oddbird/css-anchor-positioning/issues/461.
+    document.body.innerHTML = `
+      <div id="anchor" style="anchor-name: --a; width: 100px">Anchor</div>
+      <div id="target"
+           style="position: absolute; inset: anchor(--a bottom) 0; left: anchor(--a right)">
+        Target
+      </div>
+    `;
+    const styles = () =>
+      ['anchor', 'target'].map((id) =>
+        document.getElementById(id)!.getAttribute('style'),
+      );
+
+    const runs: (string | null)[][] = [];
+    for (let run = 0; run < 4; run++) {
+      await polyfill();
+      runs.push(styles());
+    }
+
+    // The first run's output is reformatted once by the second run (spaces are
+    // removed), so compare from the second run on.
+    runs[1].forEach((style, i) =>
+      expect(style!.length).toBeLessThanOrEqual(runs[0][i]!.length),
+    );
+    expect(runs[2]).toEqual(runs[1]);
+    expect(runs[3]).toEqual(runs[1]);
+  });
+
+  it('does not grow stylesheets with `position-try` fallbacks', async () => {
+    document.head.innerHTML = `
+      <style id="styles">
+        #anchor { anchor-name: --a; width: 100px; }
+        #target {
+          position: absolute;
+          position-anchor: --a;
+          top: anchor(bottom);
+          position-try-fallbacks: --up;
+        }
+        @position-try --up {
+          top: auto;
+          bottom: anchor(top);
+        }
+        [data-anchor-polyfill="mine"] { color: red; }
+        [data-anchor-polyfill="#x-try-abcdefghijkl"], .foo { color: blue; }
+      </style>
+    `;
+    document.body.innerHTML = `
+      <div id="anchor">Anchor</div>
+      <div id="target">Target</div>
+    `;
+    const runs: string[] = [];
+    try {
+      for (let run = 0; run < 4; run++) {
+        await polyfill();
+        runs.push(
+          document
+            .getElementById('styles')!
+            .textContent! // Each run scopes its fallback rules to new random ids.
+            .replace(/-try-[\w-]{12}/g, '-try-ID')
+            .replace(/--anchor-[\w-]+/g, '--anchor-ID'),
+        );
+      }
+    } finally {
+      document.head.replaceChildren();
+    }
+
+    // One generated rule for `--up`. Try tactics such as `flip-block` are left
+    // out, because from the second run on they read the polyfill's own
+    // rewritten insets (see #496).
+    expect(
+      runs[1].match(/\[data-anchor-polyfill="--up-try-ID"\]/g),
+    ).toHaveLength(1);
+    // Author rules that use the attribute are kept.
+    expect(runs[3]).toContain('[data-anchor-polyfill="mine"]{color:red}');
+    expect(runs[3]).toContain(
+      '[data-anchor-polyfill="#x-try-ID"],.foo{color:blue}',
+    );
+    expect(runs[2]).toEqual(runs[1]);
+    expect(runs[3]).toEqual(runs[1]);
+  });
+
+  it('does not grow stylesheets with `position-area`', async () => {
+    document.head.innerHTML = `
+      <style id="styles">
+        #anchor { anchor-name: --a; width: 100px; }
+        #target {
+          position: absolute;
+          position-anchor: --a;
+          position-area: bottom;
+          justify-self: start;
+        }
+      </style>
+    `;
+    document.body.innerHTML = `
+      <div id="anchor">Anchor</div>
+      <div id="target">Target</div>
+    `;
+    const runs: string[] = [];
+    try {
+      for (let run = 0; run < 4; run++) {
+        await polyfill();
+        runs.push(
+          document
+            .getElementById('styles')!
+            .textContent! // Each run gives the declaration a new random id.
+            .replace(/--pa-declaration-[\w-]+/g, '--pa-declaration-ID'),
+        );
+      }
+    } finally {
+      document.head.replaceChildren();
+    }
+
+    expect(runs[2]).toEqual(runs[1]);
+    expect(runs[3]).toEqual(runs[1]);
+    // The author's `justify-self` is kept.
+    expect(runs[3]).toContain('justify-self:start');
+  });
+
+  it.each([true, false, 'auto'] as const)(
+    'does not grow inline `position-area` styles (positionAreaContainingBlock: %s)',
+    async (positionAreaContainingBlock) => {
+      document.body.innerHTML = `
+        <div style="anchor-name: --a; width: 100px">Anchor</div>
+        <div id="target"
+             style="position: absolute; position-anchor: --a; position-area: bottom">
+          Target
+        </div>
+      `;
+      const runs: string[] = [];
+      for (let run = 0; run < 4; run++) {
+        await polyfill({ positionAreaContainingBlock });
+        runs.push(
+          document
+            .getElementById('target')!
+            .getAttribute('style')!
+            // Each run gives the `position-area` declaration a new random id.
+            .replace(/--pa-declaration-[\w-]+/, '--pa-declaration-ID'),
+        );
+      }
+
+      expect(runs[2]).toEqual(runs[1]);
+      expect(runs[3]).toEqual(runs[1]);
+    },
+  );
 });
