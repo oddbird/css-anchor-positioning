@@ -156,12 +156,8 @@ function shiftUnsupportedProperties(node: CssNode, block?: Block) {
  *
  * The longhands are inserted directly after the shorthand, so that a longhand
  * the author wrote after the shorthand still overrides it. If the longhands
- * already follow the shorthand (e.g. from an earlier run of the polyfill on an
- * inline style it wrote back), nothing is inserted, so repeated runs do not
- * add another copy each time. That check compares only property names and
- * `!important`, not values: the parse step rewrites each `anchor()` to a
- * different `var()` in the shorthand and in each longhand, and the existing
- * longhands override anything inserted before them anyway.
+ * already follow the shorthand (e.g. from an earlier run of the polyfill),
+ * nothing is inserted, so repeated runs do not add another copy each time.
  */
 function expandInsetShorthands(
   node: CssNode,

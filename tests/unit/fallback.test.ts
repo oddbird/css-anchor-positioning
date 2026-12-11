@@ -457,5 +457,30 @@ describe('fallback', () => {
         bottom: 'revert',
       });
     });
+
+    it('does not add generated rules again when run on its own output', () => {
+      document.body.innerHTML = `<div data-x="y" style="${propWrap('bottom')}:10px"></div>`;
+      const styleData: StyleData[] = [
+        {
+          css: `
+            @position-try --up { top: auto; bottom: anchor(top); }
+            [data-x="y"] {
+              position-try-fallbacks: --up, flip-block, --up flip-inline;
+            }
+          `,
+        },
+      ];
+      const countRules = () =>
+        styleData[0].css.match(/\[data-anchor-polyfill=/g)?.length;
+
+      parsePositionFallbacks(styleData);
+      // One rule for each fallback: an `@position-try` rule, a try tactic, and
+      // both together. Their ids have different forms.
+      expect(countRules()).toBe(3);
+      parsePositionFallbacks(styleData);
+      expect(countRules()).toBe(3);
+      parsePositionFallbacks(styleData);
+      expect(countRules()).toBe(3);
+    });
   });
 });

@@ -546,7 +546,8 @@ const GENERATED_FALLBACK_SELECTOR =
  * scopes its rules to a new random `data-anchor-polyfill` value, so the rules
  * from earlier runs never match again. Only a rule whose whole selector is a
  * generated `data-anchor-polyfill` value (ending in `-try-` and a 12-character
- * id) is removed, so author rules that use the attribute are kept.
+ * id) is removed, so author rules that use the attribute are kept. An author
+ * rule whose whole selector has that exact form is removed too.
  */
 function removeGeneratedFallbackRules(ast: CssNode) {
   let removed = false;
