@@ -208,13 +208,22 @@ describe('getPixelValue [anchor-size() fn]', () => {
     targetEl: document.createElement('test'),
   };
 
+  const originalGetComputedStyle = window.getComputedStyle;
   beforeAll(() => {
     Object.defineProperty(window, 'getComputedStyle', {
+      configurable: true,
       value: () => ({
         getPropertyValue: () => {
           return 'horizontal-tb';
         },
       }),
+    });
+  });
+  // Restore it, so that later tests in this file read real computed styles.
+  afterAll(() => {
+    Object.defineProperty(window, 'getComputedStyle', {
+      configurable: true,
+      value: originalGetComputedStyle,
     });
   });
 
