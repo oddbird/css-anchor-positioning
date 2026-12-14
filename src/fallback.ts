@@ -143,6 +143,26 @@ function isPositionTryDeclaration(node: CssNode): node is DeclarationWithValue {
   return node.type === 'Declaration' && node.property === 'position-try';
 }
 
+// Each fallback id is a key that names the fallback (its `@position-try` name,
+// and for try tactics its selector and tactics), then `-try-` and this many
+// random characters. Each run of the polyfill gives a fallback a new id with
+// the same key.
+const FALLBACK_ID_RANDOM_LENGTH = 12;
+
+function getFallbackId(key: string) {
+  return `${key}-try-${nanoid(FALLBACK_ID_RANDOM_LENGTH)}`;
+}
+
+/** The part of a fallback id that stays the same from one run to the next. */
+export function getFallbackKey(uuid: string) {
+  return uuid.slice(0, -FALLBACK_ID_RANDOM_LENGTH);
+}
+
+/** The selector of the generated rule that applies a fallback. */
+export function getFallbackSelector(uuid: string) {
+  return `[data-anchor-polyfill="${uuid}"]`;
+}
+
 export function isPositionTryAtRule(node: CssNode): node is AtRuleRaw {
   return node.type === 'Atrule' && node.name === 'position-try';
 }
@@ -526,7 +546,7 @@ export function getPositionTryRules(node: Atrule) {
         isDeclaration(d) && isAcceptedPositionTryProperty(d),
     );
     const tryBlock: TryBlock = {
-      uuid: `${name}-try-${nanoid(12)}`,
+      uuid: getFallbackId(name),
       declarations: Object.fromEntries(
         declarations.map((d) => [d.property, generateCSS(d.value)]),
       ),
@@ -604,7 +624,7 @@ export function parsePositionFallbacks(styleData: StyleData[]) {
               if (tacticAppliedRules) {
                 // add new item to fallbacks store
                 fallbacks[name] = {
-                  uuid: `${selector}-${tryObject.tactics.join('-')}-try-${nanoid(12)}`,
+                  uuid: getFallbackId(name),
                   declarations: tacticAppliedRules,
                 };
               }
@@ -619,14 +639,14 @@ export function parsePositionFallbacks(styleData: StyleData[]) {
               if (tacticAppliedRules) {
                 // add new item to fallbacks store
                 fallbacks[name] = {
-                  uuid: `${selector}-${tryObject.atRule}-${tryObject.tactics.join('-')}-try-${nanoid(12)}`,
+                  uuid: getFallbackId(name),
                   declarations: tacticAppliedRules,
                 };
               }
             }
 
             if (name && fallbacks[name]) {
-              const dataAttr = `[data-anchor-polyfill="${fallbacks[name].uuid}"]`;
+              const dataAttr = getFallbackSelector(fallbacks[name].uuid);
               // Store mapping of data-attr to target selectors
               fallbackTargets[dataAttr] ??= [];
               fallbackTargets[dataAttr].push(selector);

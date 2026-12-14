@@ -254,21 +254,34 @@ test('applies polyfill for `@position-fallback`', async ({ page }) => {
 });
 
 // Run the polyfill again. The demo button is disabled after the first run, so
-// import the same module the demo page uses.
-async function runPolyfill(page: Page) {
-  await page.evaluate(async () => {
-    // Resolved by the Vite dev server at runtime; the indirection keeps `tsc`
-    // and the import linter from trying to resolve it statically. The cast
-    // restores the type checking that a non-literal `import()` gives up.
-    const fnEntry = '/src/index-fn.ts';
-    const { default: polyfill } = (await import(fnEntry)) as typeof fnModule;
-    await polyfill();
-  });
+// import the same module the demo page uses. With `elementIds`, the run reads
+// only the `<style>` elements with those ids. With `times`, the runs start
+// together, without waiting for each other.
+async function runPolyfill(
+  page: Page,
+  { elementIds, times = 1 }: { elementIds?: string[]; times?: number } = {},
+) {
+  await page.evaluate(
+    async ({ elementIds, times }) => {
+      // Resolved by the Vite dev server at runtime; the indirection keeps
+      // `tsc` and the import linter from trying to resolve it statically. The
+      // cast restores the type checking that a non-literal `import()` gives
+      // up.
+      const fnEntry = '/src/index-fn.ts';
+      const { default: polyfill } = (await import(fnEntry)) as typeof fnModule;
+      const options = elementIds && {
+        elements: elementIds.map((id) => document.getElementById(id)!),
+      };
+      await Promise.all(Array.from({ length: times }, () => polyfill(options)));
+    },
+    { elementIds, times },
+  );
 }
 
 // Replace the demo page's styles and content with a small fixture: an anchor
-// and a target in a 400px box.
-async function setFallbackFixture(page: Page, css: string) {
+// and a target in a 400px box. Each item of `css` goes in its own `<style>`,
+// with the id `style-<index>`.
+async function setFallbackFixture(page: Page, css: string | string[]) {
   await page.evaluate((css) => {
     document
       .querySelectorAll('link[rel=stylesheet], style')
@@ -276,8 +289,7 @@ async function setFallbackFixture(page: Page, css: string) {
     document.body.innerHTML = `
       <div id="box"><div id="anchor"></div><div id="target" class="t"></div></div>
     `;
-    const style = document.createElement('style');
-    style.textContent = `
+    const base = `
       #box { position: relative; width: 400px; height: 400px; }
       #anchor {
         position: absolute; top: 20px; left: 150px;
@@ -287,19 +299,35 @@ async function setFallbackFixture(page: Page, css: string) {
         position: absolute; position-anchor: --a; width: 100px;
         bottom: anchor(top); left: anchor(left);
       }
-      ${css}
     `;
-    document.head.append(style);
-  }, css);
+    [base, ...css].forEach((text, index) => {
+      const style = document.createElement('style');
+      style.id = `style-${index}`;
+      style.textContent = text;
+      document.head.append(style);
+    });
+  }, [css].flat());
 }
 
-// The target's top edge, relative to the box
-async function getTargetTop(page: Page) {
-  return page.evaluate(
-    () =>
-      document.getElementById('target')!.getBoundingClientRect().top -
-      document.getElementById('box')!.getBoundingClientRect().top,
-  );
+async function moveAnchor(page: Page, top: string) {
+  await page.evaluate((top) => {
+    document.getElementById('anchor')!.style.top = top;
+  }, top);
+}
+
+// Wait until the target's top edge, relative to the box, is within 1px of
+// `expected`.
+async function expectTargetTop(page: Page, expected: number) {
+  await expect
+    .poll(async () => {
+      const top = await page.evaluate(
+        () =>
+          document.getElementById('target')!.getBoundingClientRect().top -
+          document.getElementById('box')!.getBoundingClientRect().top,
+      );
+      return Math.abs(top - expected);
+    })
+    .toBeLessThanOrEqual(1);
 }
 
 test('applies `@position-try` fallbacks after the polyfill runs twice', async ({
@@ -401,7 +429,46 @@ test('applies fallbacks when two selectors give a target fallbacks', async ({
     'data-anchor-polyfill',
     /^--good-try-/,
   );
-  expect(await getTargetTop(page)).toBeCloseTo(70, 0);
+  await expectTargetTop(page, 70);
+});
+
+test('keeps fallbacks from another stylesheet after an `elements` run', async ({
+  page,
+}) => {
+  await setFallbackFixture(page, [
+    `
+      #target { height: 100px; position-try-fallbacks: --good; }
+      @position-try --good { bottom: auto; top: anchor(bottom); }
+    `,
+    `
+      .t { position-try-fallbacks: --bad; }
+      @position-try --bad { bottom: auto; top: -500px; }
+    `,
+  ]);
+  await runPolyfill(page, { elementIds: ['style-0', 'style-1'] });
+  await runPolyfill(page, { elementIds: ['style-2'] });
+
+  await expect(page.locator('#target')).toHaveAttribute(
+    'data-anchor-polyfill',
+    /^--good-try-/,
+  );
+  await expectTargetTop(page, 70);
+});
+
+test('keeps fallbacks working when two runs overlap', async ({ page }) => {
+  await setFallbackFixture(
+    page,
+    `
+      #target { height: 100px; position-try-fallbacks: --below; }
+      @position-try --below { bottom: auto; top: anchor(bottom); }
+    `,
+  );
+  await runPolyfill(page, { times: 2 });
+  await expectTargetTop(page, 70);
+
+  // The fallback rule's `anchor()` value follows the anchor.
+  await moveAnchor(page, '40px');
+  await expectTargetTop(page, 90);
 });
 
 test('keeps the last fallback that fit when the polyfill runs again', async ({
@@ -415,29 +482,25 @@ test('keeps the last fallback that fit when the polyfill runs again', async ({
     `,
   );
   const target = page.locator('#target');
-  const moveAnchor = (top: string) =>
-    page.evaluate((top) => {
-      document.getElementById('anchor')!.style.top = top;
-    }, top);
 
   await runPolyfill(page);
   await expect(target).toHaveAttribute('data-anchor-polyfill', /^--below-try-/);
   const firstId = await target.getAttribute('data-anchor-polyfill');
-  await expect.poll(() => getTargetTop(page)).toBeCloseTo(70, 0);
+  await expectTargetTop(page, 70);
 
   // Now neither position fits, so the target keeps `--below`, the last
   // fallback that fit.
-  await moveAnchor('180px');
-  await expect.poll(() => getTargetTop(page)).toBeCloseTo(230, 0);
+  await moveAnchor(page, '180px');
+  await expectTargetTop(page, 230);
 
   await runPolyfill(page);
-  await moveAnchor('200px');
+  await moveAnchor(page, '200px');
 
   // The target still uses `--below`, with this run's id, and follows the
   // anchor.
   await expect(target).toHaveAttribute('data-anchor-polyfill', /^--below-try-/);
   expect(await target.getAttribute('data-anchor-polyfill')).not.toBe(firstId);
-  await expect.poll(() => getTargetTop(page)).toBeCloseTo(250, 0);
+  await expectTargetTop(page, 250);
 });
 
 test('applies `@position-try` fallback for a fixed-positioned target', async ({

@@ -7,6 +7,7 @@ import {
 
 import { cascadeCSS } from './cascade.js';
 import { getCSSPropertyValue, getOffsetParent } from './dom.js';
+import { getFallbackKey, getFallbackSelector } from './fallback.js';
 import { fetchCSS } from './fetch.js';
 import {
   type AnchorFunction,
@@ -589,41 +590,58 @@ function checkOverflow(target: HTMLElement, offsetParent: HTMLElement) {
 }
 
 // Each run of the polyfill generates the fallback rules again, with new ids, and
-// starts new loops for them. For each target, this keeps the run that made its
-// fallback loops, and their cleanups. See
-// https://github.com/oddbird/css-anchor-positioning/issues/496.
+// starts new loops for them. The loops of an earlier run must stop, because
+// they keep setting stale `data-anchor-polyfill` ids and stale `--anchor-*`
+// values. See https://github.com/oddbird/css-anchor-positioning/issues/496.
+//
+// The loops are kept for each target by key: the selector that gives the target
+// fallbacks, or the fallback that a generated rule applies. A run replaces only
+// the loops for the keys that it processes again, so an `elements` run keeps
+// the loops that come from other stylesheets.
 interface FallbackRun {
+  // Runs are numbered in the order that they start positioning. When two runs
+  // overlap, the loops of the later run are kept.
+  seq: number;
   // All the fallbacks of each target in the run
   fallbacks: Map<HTMLElement, TryBlock[]>;
+  // The key for the generated rule of each fallback, by its selector
+  fallbackRuleKeys: Map<string, string>;
 }
+let lastFallbackRunSeq = 0;
 const fallbackLoops = new WeakMap<
   HTMLElement,
-  { run: FallbackRun; cleanups: (() => void)[] }
+  Map<string, { seq: number; cleanups: (() => void)[] }>
 >();
 
-// Keep a loop for a target's fallbacks. The first loop that a run keeps for a
-// target stops the loops of earlier runs: they would keep setting the earlier
-// run's `data-anchor-polyfill` ids, and the `anchor()` values in their rules.
-// Call this right after the loop starts, with no `await` in between, so a run
-// that overlaps this one cannot leave a loop running.
+// Keep a loop that a run started for a target. Call this right after the loop
+// starts, with no `await` in between.
 function keepFallbackLoop(
   target: HTMLElement,
+  key: string,
   run: FallbackRun,
   cleanup: () => void,
 ) {
-  const kept = fallbackLoops.get(target);
-  if (kept?.run === run) {
-    kept.cleanups.push(cleanup);
-    return;
+  let loops = fallbackLoops.get(target);
+  if (!loops) {
+    loops = new Map();
+    fallbackLoops.set(target, loops);
   }
-  kept?.cleanups.forEach((fn) => fn());
-  fallbackLoops.set(target, { run, cleanups: [cleanup] });
-  useNewFallbackIds(target, run.fallbacks.get(target) ?? []);
+  const kept = loops.get(key);
+  if (kept && kept.seq > run.seq) {
+    // A later run already started its loops for this key.
+    cleanup();
+  } else if (kept?.seq === run.seq) {
+    kept.cleanups.push(cleanup);
+  } else {
+    kept?.cleanups.forEach((fn) => fn());
+    loops.set(key, { seq: run.seq, cleanups: [cleanup] });
+  }
 }
 
-// Change the target's fallback attributes from the earlier run's ids to the
-// ids this run gives the same fallbacks, so the fallback that last fit still
-// applies. Each id ends in 12 random characters.
+// Change the target's fallback attributes from an earlier run's ids to the ids
+// that this run gives the same fallbacks, so the fallback that last fit still
+// applies. An id that this run does not give a new value is left as it is: it
+// can come from another stylesheet that this run does not process.
 function useNewFallbackIds(target: HTMLElement, fallbacks: TryBlock[]) {
   for (const attr of [
     'data-anchor-polyfill',
@@ -632,12 +650,10 @@ function useNewFallbackIds(target: HTMLElement, fallbacks: TryBlock[]) {
     const uuid = target.getAttribute(attr);
     if (!uuid) continue;
     const match = fallbacks.find(
-      (fallback) => fallback.uuid.slice(0, -12) === uuid.slice(0, -12),
+      (fallback) => getFallbackKey(fallback.uuid) === getFallbackKey(uuid),
     );
     if (match) {
       target.setAttribute(attr, match.uuid);
-    } else {
-      target.removeAttribute(attr);
     }
   }
 }
@@ -713,17 +729,24 @@ async function applyPositionFallbacks(
       },
       { animationFrame: useAnimationFrame, layoutShift: false },
     );
-    keepFallbackLoop(target, run, cleanup);
+    keepFallbackLoop(target, `selector:${targetSel}`, run, cleanup);
   }
 }
 
-const isFallbackRuleSelector = (selector: string) =>
-  selector.startsWith('[data-anchor-polyfill=');
-
 async function position(rules: AnchorPositions, useAnimationFrame = false) {
-  const run: FallbackRun = { fallbacks: new Map() };
+  const run: FallbackRun = {
+    seq: ++lastFallbackRunSeq,
+    fallbacks: new Map(),
+    fallbackRuleKeys: new Map(),
+  };
   for (const [targetSel, pos] of Object.entries(rules)) {
     if (!pos.fallbacks?.length) continue;
+    for (const fallback of pos.fallbacks) {
+      run.fallbackRuleKeys.set(
+        getFallbackSelector(fallback.uuid),
+        `rule:${getFallbackKey(fallback.uuid)}`,
+      );
+    }
     const targets: NodeListOf<HTMLElement> =
       document.querySelectorAll(targetSel);
     for (const target of targets) {
@@ -733,15 +756,22 @@ async function position(rules: AnchorPositions, useAnimationFrame = false) {
       ]);
     }
   }
+  // Before any `await`, so that the run that starts positioning last also
+  // writes the ids last.
+  for (const [target, fallbacks] of run.fallbacks) {
+    useNewFallbackIds(target, fallbacks);
+  }
 
   for (const [targetSel, pos] of Object.entries(rules)) {
     // Handle `anchor()` and `anchor-size()` functions and `position-area`
     // properties..
+    const fallbackRuleKey = run.fallbackRuleKeys.get(targetSel);
     await applyAnchorPositions(
       pos.declarations ?? {},
       useAnimationFrame,
-      isFallbackRuleSelector(targetSel)
-        ? (target, cleanup) => keepFallbackLoop(target, run, cleanup)
+      fallbackRuleKey
+        ? (target, cleanup) =>
+            keepFallbackLoop(target, fallbackRuleKey, run, cleanup)
         : undefined,
     );
   }
