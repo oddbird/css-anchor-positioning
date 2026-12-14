@@ -184,6 +184,24 @@ export function writeAdoptedStylesheet(
   return sheet;
 }
 
+// Logs a rejected polyfill run instead of leaving it as an unhandled rejection.
+// Used for runs that nothing awaits: the automatic run in the entry points, and
+// the runs that `patchAndPolyfillConstructedStylesheets` queues for each shadow
+// root.
+export function logRejection(promise: Promise<unknown>) {
+  promise.catch((error: unknown) => {
+    // eslint-disable-next-line no-console
+    console.error(error);
+  });
+}
+
+// Checks whether a node is a shadow root without assuming that the global
+// `ShadowRoot` exists: some environments (e.g. partial DOM shims) provide
+// `document` but no `ShadowRoot`, and a bare `instanceof` would throw there.
+export function isShadowRoot(node: unknown): node is ShadowRoot {
+  return typeof ShadowRoot !== 'undefined' && node instanceof ShadowRoot;
+}
+
 // Resolves the node that a polyfill-generated `<style>` should be appended to
 // for a given root, so its rules apply within that root. Styles in
 // `document.head` do not pierce into a shadow root, so styles for a shadow root
@@ -194,10 +212,10 @@ export function writeAdoptedStylesheet(
 export function getRootStyleContainer(
   root: AnchorPositioningRoot,
 ): StyleContainer | null {
-  if (root instanceof ShadowRoot) return root;
+  if (isShadowRoot(root)) return root;
   if (root instanceof Document) return root.head;
   const rootNode = root.getRootNode();
-  if (rootNode instanceof ShadowRoot) return rootNode;
+  if (isShadowRoot(rootNode)) return rootNode;
   if (rootNode instanceof Document) return rootNode.head;
   return null;
 }
