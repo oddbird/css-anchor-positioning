@@ -309,9 +309,12 @@ async function setFallbackFixture(page: Page, css: string | string[]) {
   }, [css].flat());
 }
 
+// Move the anchor, then fire `resize`, so the fallback loops check again, as
+// they would on a scroll.
 async function moveAnchor(page: Page, top: string) {
   await page.evaluate((top) => {
     document.getElementById('anchor')!.style.top = top;
+    window.dispatchEvent(new Event('resize'));
   }, top);
 }
 
@@ -453,6 +456,31 @@ test('keeps fallbacks from another stylesheet after an `elements` run', async ({
     /^--good-try-/,
   );
   await expectTargetTop(page, 70);
+});
+
+test('keeps a fallback that two stylesheets define after one runs again', async ({
+  page,
+}) => {
+  // Both stylesheets define `--below` and give it to the target.
+  const below = '@position-try --below { bottom: auto; top: anchor(bottom); }';
+  await setFallbackFixture(page, [
+    `#target { height: 250px; position-try-fallbacks: --below; } ${below}`,
+    `.t { position-try-fallbacks: --below; } ${below}`,
+  ]);
+  await runPolyfill(page);
+  // Run again for the base styles and the first stylesheet only. The loops
+  // from the second stylesheet keep running.
+  await runPolyfill(page, { elementIds: ['style-0', 'style-1'] });
+  await expectTargetTop(page, 70);
+  await moveAnchor(page, '40px');
+  await expectTargetTop(page, 90);
+
+  // Now neither position fits, so the target keeps `--below` and follows the
+  // anchor.
+  await moveAnchor(page, '180px');
+  await expectTargetTop(page, 230);
+  await moveAnchor(page, '200px');
+  await expectTargetTop(page, 250);
 });
 
 test('keeps fallbacks working when two runs overlap', async ({ page }) => {

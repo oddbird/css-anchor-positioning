@@ -347,7 +347,7 @@ export const resolveAxisInsetValues = (
 async function applyAnchorPositions(
   declarations: AnchorFunctionDeclaration,
   useAnimationFrame = false,
-  // Called with the cleanup of each loop that this starts
+  // Called with the cleanup of each `anchor()` loop that this starts
   onLoop?: (target: HTMLElement, cleanup: () => void) => void,
 ) {
   const root = document.documentElement;
@@ -595,10 +595,13 @@ function checkOverflow(target: HTMLElement, offsetParent: HTMLElement) {
 // https://github.com/oddbird/css-anchor-positioning/issues/496.
 //
 // Loops are kept for each target by key: the selector that gives the target
-// fallbacks, or the fallback of a generated rule. A run replaces only the keys
-// it processes, so an `elements` run keeps the loops of other stylesheets.
+// fallbacks, or the name of the fallback that a generated rule applies. A run
+// stops only the older loops that have its keys, so an `elements` run keeps
+// the loops of other stylesheets. Those loops can still run, so every loop
+// sets the newest id of each fallback, not its own run's id.
 interface FallbackRun {
-  // Rises with each run, so the newest run's loops win when runs overlap
+  // The order in which runs start positioning. When runs overlap, the highest
+  // keeps its loops.
   seq: number;
   // Every fallback of each target in this run
   fallbacks: Map<HTMLElement, TryBlock[]>;
@@ -606,6 +609,8 @@ interface FallbackRun {
   fallbackRuleKeys: Map<string, string>;
 }
 let lastFallbackRunSeq = 0;
+// The newest id of each fallback for each target, by fallback name
+const newestFallbackIds = new WeakMap<HTMLElement, Map<string, string>>();
 const fallbackLoops = new WeakMap<
   HTMLElement,
   Map<string, { seq: number; cleanups: (() => void)[] }>
@@ -636,21 +641,31 @@ function keepFallbackLoop(
   }
 }
 
-// Move the target's fallback attributes to this run's ids for the same
-// fallbacks, so the fallback that last fit still applies. An id with no match
-// stays: it can come from a stylesheet that this run does not read.
+// The newest id of the same fallback as `id`, for the target
+function getNewestFallbackId(target: HTMLElement, id: string) {
+  return newestFallbackIds.get(target)?.get(getFallbackName(id)) ?? id;
+}
+
+// Record this run's fallback ids as the newest for the target, and move the
+// target's fallback attributes to them, so the fallback that last fit still
+// applies. An id with no newer id stays: its fallback can come from a
+// stylesheet that this run does not read, or it was removed.
 function useNewFallbackIds(target: HTMLElement, fallbacks: TryBlock[]) {
+  let ids = newestFallbackIds.get(target);
+  if (!ids) {
+    ids = new Map();
+    newestFallbackIds.set(target, ids);
+  }
+  for (const { uuid } of fallbacks) {
+    ids.set(getFallbackName(uuid), uuid);
+  }
   for (const attr of [
     'data-anchor-polyfill',
     'data-anchor-polyfill-last-successful',
   ]) {
-    const uuid = target.getAttribute(attr);
-    if (!uuid) continue;
-    const match = fallbacks.find(
-      (fallback) => getFallbackName(fallback.uuid) === getFallbackName(uuid),
-    );
-    if (match) {
-      target.setAttribute(attr, match.uuid);
+    const id = target.getAttribute(attr);
+    if (id) {
+      target.setAttribute(attr, getNewestFallbackId(target, id));
     }
   }
 }
@@ -697,7 +712,8 @@ async function applyPositionFallbacks(
         // Apply the styles from each fallback block (in order), stopping when
         // we reach one that does not cause the target's margin-box to overflow
         // its offsetParent (containing block).
-        for (const [index, { uuid }] of fallbacks.entries()) {
+        for (const [index, fallback] of fallbacks.entries()) {
+          const uuid = getNewestFallbackId(target, fallback.uuid);
           target.setAttribute('data-anchor-polyfill', uuid);
 
           const overflow = checkOverflow(target, offsetParent);
@@ -715,7 +731,10 @@ async function applyPositionFallbacks(
               'data-anchor-polyfill-last-successful',
             );
             if (lastSuccessful) {
-              target.setAttribute('data-anchor-polyfill', lastSuccessful);
+              target.setAttribute(
+                'data-anchor-polyfill',
+                getNewestFallbackId(target, lastSuccessful),
+              );
             } else {
               target.removeAttribute('data-anchor-polyfill');
             }

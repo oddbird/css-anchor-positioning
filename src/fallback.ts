@@ -145,24 +145,24 @@ function isPositionTryDeclaration(node: CssNode): node is DeclarationWithValue {
 
 // A fallback id is the fallback's name, `-try-`, and random characters. Each run
 // gives a fallback a new id with the same name.
-const FALLBACK_ID_SUFFIX = '-try-';
+const FALLBACK_ID_SEPARATOR = '-try-';
 const FALLBACK_ID_RANDOM_LENGTH = 12;
 
 function getFallbackId(name: string) {
-  return `${name}${FALLBACK_ID_SUFFIX}${nanoid(FALLBACK_ID_RANDOM_LENGTH)}`;
+  return `${name}${FALLBACK_ID_SEPARATOR}${nanoid(FALLBACK_ID_RANDOM_LENGTH)}`;
 }
 
 /** The name in a fallback id, which stays the same between runs. */
-export function getFallbackName(uuid: string) {
-  return uuid.slice(
+export function getFallbackName(id: string) {
+  return id.slice(
     0,
-    -(FALLBACK_ID_SUFFIX.length + FALLBACK_ID_RANDOM_LENGTH),
+    -(FALLBACK_ID_SEPARATOR.length + FALLBACK_ID_RANDOM_LENGTH),
   );
 }
 
 /** The selector of the generated rule for a fallback. */
-export function getFallbackSelector(uuid: string) {
-  return `[data-anchor-polyfill="${uuid}"]`;
+export function getFallbackSelector(id: string) {
+  return `[data-anchor-polyfill="${id}"]`;
 }
 
 export function isPositionTryAtRule(node: CssNode): node is AtRuleRaw {

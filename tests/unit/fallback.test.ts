@@ -2,6 +2,7 @@ import type * as csstree from 'css-tree';
 
 import {
   applyTryTacticsToSelector,
+  getFallbackName,
   getPositionTryDeclaration,
   parsePositionFallbacks,
 } from '../../src/fallback.js';
@@ -457,5 +458,29 @@ describe('fallback', () => {
         bottom: 'revert',
       });
     });
+  });
+});
+
+describe('getFallbackName', () => {
+  it.each([
+    ['--a-try-AbCdEf_-1234', '--a'],
+    ['--a-try-b-try-AbCdEf_-1234', '--a-try-b'],
+    ['.t-flip-block-try-AbCdEf_-1234', '.t-flip-block'],
+    ['.t---good-flip-inline-try-AbCdEf_-1234', '.t---good-flip-inline'],
+  ])('gets the name in %s', (id, name) => {
+    expect(getFallbackName(id)).toBe(name);
+  });
+
+  it('gets the name of a generated id', () => {
+    const { validPositions } = parsePositionFallbacks([
+      {
+        css: `
+          @position-try --a-try-b { top: 0; }
+          .t { position-try-fallbacks: --a-try-b; }
+        `,
+      },
+    ]);
+    const [fallback] = validPositions['.t'].fallbacks!;
+    expect(getFallbackName(fallback.uuid)).toBe('--a-try-b');
   });
 });
