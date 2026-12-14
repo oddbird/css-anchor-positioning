@@ -383,11 +383,8 @@ export async function parseCSS(
         }
       }
 
-      // Parse `anchor()` function. The `anchor()` functions in a
-      // `@position-try` block are not rewritten, because the block is a
-      // template: `parsePositionFallbacks` copies it into the generated rules
-      // on each run. If it were rewritten, a later run would copy `var()`
-      // references that nothing sets. See
+      // Parse `anchor()` function. Skip `@position-try` blocks: each run copies
+      // them into generated rules, so they must keep `anchor()`. See
       // https://github.com/oddbird/css-anchor-positioning/issues/496.
       const inPositionTry = this.atrule && isPositionTryAtRule(this.atrule);
       const {

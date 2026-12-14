@@ -143,22 +143,24 @@ function isPositionTryDeclaration(node: CssNode): node is DeclarationWithValue {
   return node.type === 'Declaration' && node.property === 'position-try';
 }
 
-// Each fallback id is a key that names the fallback (its `@position-try` name,
-// and for try tactics its selector and tactics), then `-try-` and this many
-// random characters. Each run of the polyfill gives a fallback a new id with
-// the same key.
+// A fallback id is the fallback's name, `-try-`, and random characters. Each run
+// gives a fallback a new id with the same name.
+const FALLBACK_ID_SUFFIX = '-try-';
 const FALLBACK_ID_RANDOM_LENGTH = 12;
 
-function getFallbackId(key: string) {
-  return `${key}-try-${nanoid(FALLBACK_ID_RANDOM_LENGTH)}`;
+function getFallbackId(name: string) {
+  return `${name}${FALLBACK_ID_SUFFIX}${nanoid(FALLBACK_ID_RANDOM_LENGTH)}`;
 }
 
-/** The part of a fallback id that stays the same from one run to the next. */
-export function getFallbackKey(uuid: string) {
-  return uuid.slice(0, -FALLBACK_ID_RANDOM_LENGTH);
+/** The name in a fallback id, which stays the same between runs. */
+export function getFallbackName(uuid: string) {
+  return uuid.slice(
+    0,
+    -(FALLBACK_ID_SUFFIX.length + FALLBACK_ID_RANDOM_LENGTH),
+  );
 }
 
-/** The selector of the generated rule that applies a fallback. */
+/** The selector of the generated rule for a fallback. */
 export function getFallbackSelector(uuid: string) {
   return `[data-anchor-polyfill="${uuid}"]`;
 }

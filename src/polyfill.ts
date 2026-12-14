@@ -7,7 +7,7 @@ import {
 
 import { cascadeCSS } from './cascade.js';
 import { getCSSPropertyValue, getOffsetParent } from './dom.js';
-import { getFallbackKey, getFallbackSelector } from './fallback.js';
+import { getFallbackName, getFallbackSelector } from './fallback.js';
 import { fetchCSS } from './fetch.js';
 import {
   type AnchorFunction,
@@ -347,7 +347,7 @@ export const resolveAxisInsetValues = (
 async function applyAnchorPositions(
   declarations: AnchorFunctionDeclaration,
   useAnimationFrame = false,
-  // Called with each loop's cleanup, for loops that a later run replaces.
+  // Called with the cleanup of each loop that this starts
   onLoop?: (target: HTMLElement, cleanup: () => void) => void,
 ) {
   const root = document.documentElement;
@@ -589,22 +589,20 @@ function checkOverflow(target: HTMLElement, offsetParent: HTMLElement) {
   };
 }
 
-// Each run of the polyfill generates the fallback rules again, with new ids, and
-// starts new loops for them. The loops of an earlier run must stop, because
-// they keep setting stale `data-anchor-polyfill` ids and stale `--anchor-*`
-// values. See https://github.com/oddbird/css-anchor-positioning/issues/496.
+// Each run generates the fallback rules again, with new ids, and starts new
+// loops for them. An earlier run's loops must stop, or they keep setting stale
+// ids and `--anchor-*` values. See
+// https://github.com/oddbird/css-anchor-positioning/issues/496.
 //
-// The loops are kept for each target by key: the selector that gives the target
-// fallbacks, or the fallback that a generated rule applies. A run replaces only
-// the loops for the keys that it processes again, so an `elements` run keeps
-// the loops that come from other stylesheets.
+// Loops are kept for each target by key: the selector that gives the target
+// fallbacks, or the fallback of a generated rule. A run replaces only the keys
+// it processes, so an `elements` run keeps the loops of other stylesheets.
 interface FallbackRun {
-  // Runs are numbered in the order that they start positioning. When two runs
-  // overlap, the loops of the later run are kept.
+  // Rises with each run, so the newest run's loops win when runs overlap
   seq: number;
-  // All the fallbacks of each target in the run
+  // Every fallback of each target in this run
   fallbacks: Map<HTMLElement, TryBlock[]>;
-  // The key for the generated rule of each fallback, by its selector
+  // The loop key of each generated fallback rule, by its selector
   fallbackRuleKeys: Map<string, string>;
 }
 let lastFallbackRunSeq = 0;
@@ -613,8 +611,8 @@ const fallbackLoops = new WeakMap<
   Map<string, { seq: number; cleanups: (() => void)[] }>
 >();
 
-// Keep a loop that a run started for a target. Call this right after the loop
-// starts, with no `await` in between.
+// Keep a new loop, and stop older loops with the same key. Call this right after
+// the loop starts, with no `await` in between.
 function keepFallbackLoop(
   target: HTMLElement,
   key: string,
@@ -628,7 +626,7 @@ function keepFallbackLoop(
   }
   const kept = loops.get(key);
   if (kept && kept.seq > run.seq) {
-    // A later run already started its loops for this key.
+    // A newer run holds this key, so stop the new loop.
     cleanup();
   } else if (kept?.seq === run.seq) {
     kept.cleanups.push(cleanup);
@@ -638,10 +636,9 @@ function keepFallbackLoop(
   }
 }
 
-// Change the target's fallback attributes from an earlier run's ids to the ids
-// that this run gives the same fallbacks, so the fallback that last fit still
-// applies. An id that this run does not give a new value is left as it is: it
-// can come from another stylesheet that this run does not process.
+// Move the target's fallback attributes to this run's ids for the same
+// fallbacks, so the fallback that last fit still applies. An id with no match
+// stays: it can come from a stylesheet that this run does not read.
 function useNewFallbackIds(target: HTMLElement, fallbacks: TryBlock[]) {
   for (const attr of [
     'data-anchor-polyfill',
@@ -650,7 +647,7 @@ function useNewFallbackIds(target: HTMLElement, fallbacks: TryBlock[]) {
     const uuid = target.getAttribute(attr);
     if (!uuid) continue;
     const match = fallbacks.find(
-      (fallback) => getFallbackKey(fallback.uuid) === getFallbackKey(uuid),
+      (fallback) => getFallbackName(fallback.uuid) === getFallbackName(uuid),
     );
     if (match) {
       target.setAttribute(attr, match.uuid);
@@ -744,7 +741,7 @@ async function position(rules: AnchorPositions, useAnimationFrame = false) {
     for (const fallback of pos.fallbacks) {
       run.fallbackRuleKeys.set(
         getFallbackSelector(fallback.uuid),
-        `rule:${getFallbackKey(fallback.uuid)}`,
+        `rule:${getFallbackName(fallback.uuid)}`,
       );
     }
     const targets: NodeListOf<HTMLElement> =
@@ -756,8 +753,7 @@ async function position(rules: AnchorPositions, useAnimationFrame = false) {
       ]);
     }
   }
-  // Before any `await`, so that the run that starts positioning last also
-  // writes the ids last.
+  // Before any `await`, so the newest run writes the ids last.
   for (const [target, fallbacks] of run.fallbacks) {
     useNewFallbackIds(target, fallbacks);
   }
