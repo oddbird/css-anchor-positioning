@@ -28,6 +28,7 @@ import {
   ACCEPTED_POSITION_TRY_PROPERTIES,
   type AcceptedPositionTryProperty,
   type AnchorSideKeyword,
+  INSET_SHORTHAND_PROPS,
   isAnchorSide,
   isInsetProp,
   isMarginProp,
@@ -188,6 +189,11 @@ type InsetRules = Partial<Record<AcceptedPositionTryProperty, string>>;
 function getExistingInsetRules(el: HTMLElement) {
   const rules: InsetRules = {};
   ACCEPTED_POSITION_TRY_PROPERTIES.forEach((prop) => {
+    // Skip inset shorthands. The cascade step expands them, so the longhands
+    // hold their values. The shorthands come last in the list, so a fallback
+    // rule would write them last, and they would override the longhands. See
+    // https://github.com/oddbird/css-anchor-positioning/issues/319.
+    if (INSET_SHORTHAND_PROPS.includes(prop)) return;
     const propVal = getCSSPropertyValue(el, `--${prop}-${INSTANCE_UUID}`);
     if (propVal) {
       rules[prop] = propVal;
