@@ -62,3 +62,39 @@
   position-try-fallbacks: flip-block;
   fill: var(--brand-orange);
 }
+
+#svg-containing-block .transformed {
+  transform: translateX(0);
+}
+
+#my-anchor-svg-transform {
+  anchor-name: --my-anchor-svg-transform;
+}
+
+#my-target-svg-transform {
+  position: absolute;
+  position-anchor: --my-anchor-svg-transform;
+  top: anchor(bottom);
+  left: anchor(right);
+  fill: var(--brand-orange);
+}
+
+#my-target-svg-end {
+  position: absolute;
+  position-anchor: --my-anchor-svg-transform;
+  right: anchor(left);
+  bottom: anchor(top);
+  fill: var(--brand-pink);
+}
+
+#my-anchor-svg-fixed {
+  anchor-name: --my-anchor-svg-fixed;
+}
+
+#my-target-svg-fixed {
+  position: fixed;
+  position-anchor: --my-anchor-svg-fixed;
+  top: anchor(bottom);
+  left: anchor(right);
+  fill: var(--brand-orange);
+}

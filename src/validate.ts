@@ -1,7 +1,6 @@
-import { platform } from '@floating-ui/dom';
-
 import {
   type BoxElement,
+  getBoxOffsetParent,
   getCSSPropertyValue,
   getElementsBySelector,
   hasAnchorName,
@@ -52,7 +51,7 @@ function precedes(self: Element, other: Element) {
 
 /** https://drafts.csswg.org/css-display-4/#formatting-context */
 async function getFormattingContext(element: Element) {
-  return await platform.getOffsetParent(element);
+  return getBoxOffsetParent(element);
 }
 
 /** https://drafts.csswg.org/css-display-4/#containing-block */

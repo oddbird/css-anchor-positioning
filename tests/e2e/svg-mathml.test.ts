@@ -102,3 +102,52 @@ test('flips an outer `<svg>` target with `position-try-fallbacks`', async ({
     })
     .toEqual([anchor.bottom, anchor.left].map(Math.round));
 });
+
+test('positions an outer `<svg>` target in a `transform` containing block', async ({
+  page,
+}) => {
+  await applyPolyfill(page);
+  const anchor = await getRect(page, '#my-anchor-svg-transform');
+
+  await expect
+    .poll(async () => {
+      const target = await getRect(page, '#my-target-svg-transform');
+      return [target.top, target.left].map(Math.round);
+    })
+    .toEqual([anchor.bottom, anchor.right].map(Math.round));
+});
+
+test('positions an outer `<svg>` target with `right` and `bottom`', async ({
+  page,
+}) => {
+  await applyPolyfill(page);
+  const anchor = await getRect(page, '#my-anchor-svg-transform');
+
+  // The containing block has a fractional width, so allow 1px of rounding.
+  await expect
+    .poll(async () => {
+      const target = await getRect(page, '#my-target-svg-end');
+      return Math.max(
+        Math.abs(target.bottom - anchor.top),
+        Math.abs(target.right - anchor.left),
+      );
+    })
+    .toBeLessThanOrEqual(1);
+});
+
+test('positions a fixed outer `<svg>` target against the viewport', async ({
+  page,
+}) => {
+  await applyPolyfill(page);
+  await page.locator('#my-anchor-svg-fixed').scrollIntoViewIfNeeded();
+
+  await expect
+    .poll(async () => {
+      const anchor = await getRect(page, '#my-anchor-svg-fixed');
+      const target = await getRect(page, '#my-target-svg-fixed');
+      return [target.top - anchor.bottom, target.left - anchor.right].map(
+        Math.round,
+      );
+    })
+    .toEqual([0, 0]);
+});

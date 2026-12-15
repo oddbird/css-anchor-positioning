@@ -1,4 +1,4 @@
-import { platform, type VirtualElement } from '@floating-ui/dom';
+import { type Platform, platform, type VirtualElement } from '@floating-ui/dom';
 import { nanoid } from 'nanoid/non-secure';
 
 import { SHIFTED_PROPERTIES } from './cascade.js';
@@ -284,8 +284,88 @@ export function hasAnchorScope(
   );
 }
 
-export const getOffsetParent = async (el: HTMLElement) => {
-  let offsetParent = await platform.getOffsetParent?.(el);
+const CONTAINING_BLOCK_PROPERTIES = [
+  'transform',
+  'translate',
+  'scale',
+  'rotate',
+  'perspective',
+  'filter',
+  'backdrop-filter',
+];
+
+/**
+ * Checks whether an element is a containing block for its fixed and absolutely
+ * positioned descendants because of a property other than `position`.
+ * https://developer.mozilla.org/en-US/docs/Web/CSS/Containing_block#identifying_the_containing_block
+ */
+function isContainingBlockForFixed(el: Element) {
+  const style = getComputedStyle(el);
+  return (
+    CONTAINING_BLOCK_PROPERTIES.some(
+      (prop) => !['', 'none'].includes(style.getPropertyValue(prop)),
+    ) ||
+    /\b(?:transform|translate|scale|rotate|perspective|filter)\b/.test(
+      style.willChange,
+    ) ||
+    /\b(?:paint|layout|strict|content)\b/.test(style.contain)
+  );
+}
+
+/**
+ * Gets the parent of an element in the flat tree: its assigned slot, its parent
+ * element, or the host of its shadow root.
+ */
+function getFlatTreeParent(el: Element) {
+  if (el.assignedSlot) {
+    return el.assignedSlot;
+  }
+  const parent = el.parentNode;
+  return parent instanceof ShadowRoot ? parent.host : el.parentElement;
+}
+
+/**
+ * Gets the offset parent (the containing block) of an element, as Floating
+ * UI's `platform.getOffsetParent()` does. For an element that is not an
+ * `HTMLElement`, Floating UI returns the nearest positioned ancestor. That
+ * ignores `position: fixed` and ancestors that are containing blocks because
+ * of `transform`, `filter` or `contain`, so for `<svg>` and MathML elements we
+ * walk the ancestors here.
+ */
+export function getBoxOffsetParent(el: Element): Element | Window {
+  if (el instanceof HTMLElement) {
+    // Floating UI's `getOffsetParent()` is synchronous, but typed as possibly
+    // async. Keep this function synchronous: the polyfill sets the first
+    // position values before `polyfill()` resolves, and extra `await`s here
+    // would delay them.
+    return platform.getOffsetParent(el) as Element | Window;
+  }
+  const isFixed = getCSSPropertyValue(el, 'position') === 'fixed';
+  let ancestor = getFlatTreeParent(el);
+  while (ancestor && ancestor !== el.ownerDocument.documentElement) {
+    if (
+      (!isFixed && !hasStyle(ancestor, 'position', 'static')) ||
+      isContainingBlockForFixed(ancestor)
+    ) {
+      return ancestor;
+    }
+    ancestor = getFlatTreeParent(ancestor);
+  }
+  return window;
+}
+
+/**
+ * Floating UI's `platform`, with an offset parent that is correct for `<svg>`
+ * and MathML elements. `getElementRects()` reads `this.getOffsetParent`, so
+ * call it as a method of this object.
+ */
+export const boxPlatform: Platform = {
+  ...platform,
+  getOffsetParent: getBoxOffsetParent,
+};
+
+export const getOffsetParent = async (el: Element) => {
+  let offsetParent: Element | Window | undefined = getBoxOffsetParent(el);
   if (!(await platform.isElement?.(offsetParent))) {
     offsetParent =
       (await platform.getDocumentElement?.(el)) ||

@@ -6,7 +6,7 @@ import {
 } from '@floating-ui/dom';
 
 import { cascadeCSS } from './cascade.js';
-import { getCSSPropertyValue, getOffsetParent } from './dom.js';
+import { boxPlatform, getCSSPropertyValue, getOffsetParent } from './dom.js';
 import { fetchCSS } from './fetch.js';
 import {
   type AnchorFunction,
@@ -402,7 +402,7 @@ async function applyAnchorPositions(
                 target.setAttribute(POSITION_AREA_TARGET_ATTRIBUTE, appliedId);
               }
 
-              const rects = await platform.getElementRects({
+              const rects = await boxPlatform.getElementRects({
                 reference: anchor,
                 floating,
                 // Use the strategy for the floating element, which for a
@@ -499,7 +499,7 @@ async function applyAnchorPositions(
             anchor,
             target,
             async () => {
-              const rects = await platform.getElementRects({
+              const rects = await boxPlatform.getElementRects({
                 reference: anchor,
                 floating: target,
                 strategy,
