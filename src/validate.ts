@@ -54,80 +54,136 @@ async function getFormattingContext(element: HTMLElement) {
   return await platform.getOffsetParent(element);
 }
 
+let topLayerPseudoClasses: string | undefined;
+
+/**
+ * The top-layer pseudo-classes that this browser supports, as one selector
+ * list. Older browsers throw on pseudo-classes they do not support.
+ */
+function getTopLayerPseudoClasses() {
+  topLayerPseudoClasses ??= [':modal', ':fullscreen']
+    .filter((pseudoClass) => {
+      try {
+        document.documentElement.matches(pseudoClass);
+        return true;
+      } catch {
+        return false;
+      }
+    })
+    .join(',');
+  return topLayerPseudoClasses;
+}
+
 /**
  * Whether `el` is an element in the top layer when it renders. A popover
  * renders only while it is open, and then it is in the top layer. A dialog is
  * in the top layer only while it is modal, so it counts by its current state.
+ * A browser without popover support (and without a popover polyfill) renders a
+ * `popover` element in the normal flow, so there it does not count.
  * https://drafts.csswg.org/css-position-4/#top-layer
  */
 function isTopLayerElement(el: HTMLElement) {
-  if (el.hasAttribute('popover')) return true;
-  for (const pseudoClass of [':modal', ':fullscreen']) {
-    try {
-      if (el.matches(pseudoClass)) return true;
-    } catch {
-      // Older browsers throw on pseudo-classes they do not support.
-    }
+  if (el.hasAttribute('popover') && 'showPopover' in HTMLElement.prototype) {
+    return true;
   }
-  return false;
+  const pseudoClasses = getTopLayerPseudoClasses();
+  return Boolean(pseudoClasses && el.matches(pseudoClasses));
+}
+
+/**
+ * The parent of `el`, or the host of its shadow root.
+ */
+function getComposedParent(el: HTMLElement) {
+  if (el.parentElement) return el.parentElement;
+  const root = el.getRootNode();
+  return root instanceof ShadowRoot && root.host instanceof HTMLElement
+    ? root.host
+    : null;
 }
 
 /**
  * The nearest inclusive ancestor of `el` that is a top-layer element, or `null`
- * if `el` is not in the top layer.
+ * if `el` is not in the top layer. The search crosses shadow roots.
  */
 function getTopLayerRoot(el: HTMLElement) {
   let current: HTMLElement | null = el;
   while (current) {
     if (isTopLayerElement(current)) return current;
-    current = current.parentElement;
+    current = getComposedParent(current);
   }
   return null;
 }
 
 /**
- * Returns -1 if `el` is in a lower top layer than `other`, 1 if it is in a
- * higher top layer, and 0 if both are in the same top layer.
+ * Returns -1 if `elRoot` is a lower top layer than `otherRoot`, 1 if it is a
+ * higher top layer, and 0 if both are the same top layer. A `null` root means
+ * that the element is not in the top layer.
  * https://drafts.csswg.org/css-position-4/#in-a-higher-top-layer
  */
-function compareTopLayers(el: HTMLElement, other: HTMLElement) {
-  const elRoot = getTopLayerRoot(el);
-  const otherRoot = getTopLayerRoot(other);
+function compareTopLayers(
+  elRoot: HTMLElement | null,
+  otherRoot: HTMLElement | null,
+) {
   if (elRoot === otherRoot) return 0;
   if (!elRoot) return -1;
   if (!otherRoot) return 1;
-  // The polyfill cannot read the order of the top layer, so it uses DOM order.
+  // A nested top-layer element opens after the one around it.
+  if (elRoot.contains(otherRoot)) return -1;
+  if (otherRoot.contains(elRoot)) return 1;
+  // The polyfill cannot read the order of the top layer. A page usually opens
+  // the top layer that holds the anchor first, so el counts as lower.
   // https://github.com/oddbird/css-anchor-positioning/issues/95
-  return precedes(elRoot, otherRoot) ? -1 : 1;
+  return -1;
 }
 
-const CONTAINING_BLOCK_WILL_CHANGE =
-  /transform|translate|scale|rotate|perspective|filter/;
+// `will-change` values that make a containing block for all descendants.
+const CONTAINING_BLOCK_WILL_CHANGE = new Set([
+  'transform',
+  'translate',
+  'scale',
+  'rotate',
+  'perspective',
+  'filter',
+  'backdrop-filter',
+  'contain',
+  'offset-path',
+]);
 const CONTAINING_BLOCK_CONTAIN = /paint|layout|strict|content/;
 
 /**
- * Whether `el` is the containing block for all its absolutely positioned
- * descendants, including fixed ones, whatever its `position` value.
+ * Whether an element with the computed style `css` is the containing block
+ * for all its absolutely positioned descendants, including fixed ones,
+ * whatever its `position` value. Transforms and containment do not apply to
+ * inline boxes.
  * https://drafts.csswg.org/css-position-3/#fixed-cb
  */
-function isContainingBlockForAll(el: HTMLElement) {
-  const css = getComputedStyle(el);
+function isContainingBlockForAll(css: CSSStyleDeclaration) {
   const isSet = (value: string | undefined) =>
     Boolean(value && value !== 'none');
+  const isInline = css.display === 'inline';
   return (
-    isSet(css.transform) ||
-    isSet(css.translate) ||
-    isSet(css.scale) ||
-    isSet(css.rotate) ||
-    isSet(css.perspective) ||
+    (!isInline &&
+      (isSet(css.transform) ||
+        isSet(css.translate) ||
+        isSet(css.scale) ||
+        isSet(css.rotate) ||
+        isSet(css.perspective) ||
+        css.transformStyle === 'preserve-3d' ||
+        CONTAINING_BLOCK_CONTAIN.test(css.contain))) ||
     isSet(css.filter) ||
     isSet(css.backdropFilter) ||
-    CONTAINING_BLOCK_WILL_CHANGE.test(css.willChange) ||
-    CONTAINING_BLOCK_CONTAIN.test(css.contain) ||
-    ['size', 'inline-size'].includes(css.containerType) ||
-    css.contentVisibility === 'auto'
+    isSet(css.offsetPath) ||
+    css.willChange
+      .split(',')
+      .some((value) => CONTAINING_BLOCK_WILL_CHANGE.has(value.trim())) ||
+    ['auto', 'hidden'].includes(css.contentVisibility)
   );
 }
+
+// The element that the polyfill wraps around a `position-area` target. It is
+// not part of the native box tree, so it is never a containing block.
+// See `src/position-area.ts`.
+const POSITION_AREA_WRAPPER = 'POLYFILL-POSITION-AREA';
 
 /**
  * https://drafts.csswg.org/css-display-4/#containing-block
@@ -149,13 +205,14 @@ async function getContainingBlock(element: HTMLElement) {
   let currentParent = element.parentElement;
 
   while (currentParent) {
+    const css = getComputedStyle(currentParent);
     // An element with `display: contents` makes no box, so it is never a
     // containing block.
     if (
-      !hasStyle(currentParent, 'display', 'contents') &&
-      (isContainingBlockForAll(currentParent) ||
-        (position === 'absolute' &&
-          !hasStyle(currentParent, 'position', 'static')))
+      currentParent.tagName !== POSITION_AREA_WRAPPER &&
+      css.display !== 'contents' &&
+      ((position === 'absolute' && css.position !== 'static') ||
+        isContainingBlockForAll(css))
     ) {
       return currentParent;
     }
@@ -171,6 +228,20 @@ async function getContainingBlock(element: HTMLElement) {
   return window;
 }
 
+interface QueryElementData {
+  containingBlock: Element | Window;
+  topLayerRoot: HTMLElement | null;
+}
+
+async function getQueryElementData(
+  queryEl: HTMLElement,
+): Promise<QueryElementData> {
+  return {
+    containingBlock: await getContainingBlock(queryEl),
+    topLayerRoot: getTopLayerRoot(queryEl),
+  };
+}
+
 /**
  * Validates that el is a acceptable anchor element for an absolutely positioned
  * element query el
@@ -181,9 +252,12 @@ export async function isAcceptableAnchorElement(
   anchorName: string | null,
   queryEl: HTMLElement,
   scopeSelector: string | null,
+  // The data for query el, if the caller already has it.
+  queryElData?: QueryElementData,
 ) {
+  const { containingBlock: queryElContainingBlock, topLayerRoot } =
+    queryElData ?? (await getQueryElementData(queryEl));
   const elContainingBlock = await getContainingBlock(el);
-  const queryElContainingBlock = await getContainingBlock(queryEl);
 
   // Either el is a descendant of query el’s containing block
   // or query el’s containing block is the initial containing block.
@@ -198,7 +272,7 @@ export async function isAcceptableAnchorElement(
   // than query el, it is. If el is in a higher top layer, it is not. If both
   // are in the same top layer, the checks below decide.
   // https://github.com/oddbird/css-anchor-positioning/issues/209
-  const topLayerOrder = compareTopLayers(el, queryEl);
+  const topLayerOrder = compareTopLayers(getTopLayerRoot(el), topLayerRoot);
   if (topLayerOrder > 0) {
     return false;
   }
@@ -293,9 +367,10 @@ function getScope(
 /**
  * Puts anchor candidates in tree order and removes duplicates. Candidates come
  * grouped by selector, so one element can appear twice, and a later selector
- * can match an earlier element. Candidates in different roots keep the order
- * of their roots, because `compareDocumentPosition` does not give flat tree
- * order across shadow roots.
+ * can match an earlier element. Candidates in different roots are not sorted
+ * against each other, because `compareDocumentPosition` does not give flat
+ * tree order across shadow roots. Each root keeps the place where the first of
+ * its candidates appears.
  * https://github.com/oddbird/css-anchor-positioning/issues/322
  * https://github.com/oddbird/css-anchor-positioning/issues/511
  */
@@ -356,6 +431,8 @@ export async function validatedForPositioning(
   // TODO: handle anchor-scope for pseudo-elements.
   const scopeSelector = scopeSelectors.map((s) => s.selector).join(',') || null;
 
+  const queryElData = await getQueryElementData(targetEl);
+
   for (let index = anchorElements.length - 1; index >= 0; index--) {
     const anchor = anchorElements[index];
     const isPseudoElement = 'fakePseudoElement' in anchor;
@@ -366,6 +443,7 @@ export async function validatedForPositioning(
         anchorName,
         targetEl,
         scopeSelector,
+        queryElData,
       )
     ) {
       if (isPseudoElement) anchor.removeFakePseudoElement();

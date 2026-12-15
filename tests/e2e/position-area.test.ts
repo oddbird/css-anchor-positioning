@@ -26,6 +26,72 @@ async function applyPolyfill(page: Page) {
   });
 }
 
+// https://github.com/oddbird/css-anchor-positioning/pull/512
+test.describe('a target that is already wrapped', () => {
+  const html = (extraCSS: string) => `
+    <style>
+      body { margin: 0; }
+      #anchor {
+        anchor-name: --a;
+        position: absolute;
+        top: 200px;
+        left: 200px;
+        width: 50px;
+        height: 50px;
+      }
+      .target {
+        position: absolute;
+        position-anchor: --a;
+        position-area: bottom;
+        width: 20px;
+        height: 20px;
+      }
+      ${extraCSS}
+    </style>
+    <div id="anchor"></div>
+    <div id="target" class="target alt"></div>
+    <script type="module">
+      import polyfill from '/src/index-fn.ts';
+      window.runPolyfill = polyfill;
+    </script>
+  `;
+
+  async function targetBox(page: Page) {
+    return await page.evaluate(() => {
+      const { top, bottom } = document
+        .getElementById('target')!
+        .getBoundingClientRect();
+      return { top, bottom };
+    });
+  }
+
+  test('keeps its anchor for a second position-area rule', async ({ page }) => {
+    await page.setContent(html('.target.alt { position-area: top; }'));
+    await page.waitForFunction(() => 'runPolyfill' in window);
+    await page.evaluate(() =>
+      (
+        window as unknown as { runPolyfill: () => Promise<unknown> }
+      ).runPolyfill(),
+    );
+    expect(Math.abs((await targetBox(page)).bottom - 200)).toBeLessThanOrEqual(
+      1,
+    );
+  });
+
+  test('keeps its anchor when the polyfill runs again', async ({ page }) => {
+    await page.setContent(html(''));
+    await page.waitForFunction(() => 'runPolyfill' in window);
+    for (let run = 0; run < 2; run++) {
+      await page.evaluate(() =>
+        (
+          window as unknown as { runPolyfill: () => Promise<unknown> }
+        ).runPolyfill(),
+      );
+    }
+    expect(Math.abs((await targetBox(page)).top - 250)).toBeLessThanOrEqual(1);
+  });
+});
+
 test('applies polyfill for position-area`', async ({ page }) => {
   await applyPolyfill(page);
   const section = page.locator('#spanleft-top');

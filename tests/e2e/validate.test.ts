@@ -630,6 +630,78 @@ test.describe('containing block', () => {
       valid: true,
     },
     {
+      name: 'the position-area wrapper is not a CB',
+      html: `
+        <polyfill-position-area style="display: grid; position: absolute">
+          <div id="my-target-positioning" style="position: absolute"></div>
+        </polyfill-position-area>
+        <div id="my-anchor-positioning"></div>`,
+      valid: true,
+    },
+    {
+      name: 'a transformed inline ancestor is not a CB',
+      html: `
+        <p><span style="transform: translateX(1px)">
+          <span id="my-target-positioning" style="position: fixed"></span>
+        </span></p>
+        <div id="my-anchor-positioning"></div>`,
+      valid: true,
+    },
+    {
+      name: 'an inline ancestor with a filter is a CB',
+      html: `
+        <p><span style="filter: blur(0)">
+          <span id="my-target-positioning" style="position: fixed"></span>
+        </span></p>
+        <div id="my-anchor-positioning"></div>`,
+      valid: false,
+    },
+    {
+      name: 'a container-type ancestor is not a CB',
+      html: `
+        <div style="container-type: inline-size">
+          <div id="my-target-positioning" style="position: fixed"></div>
+        </div>
+        <div id="my-anchor-positioning"></div>`,
+      valid: true,
+    },
+    {
+      name: 'an ancestor with will-change: contain is a CB',
+      html: `
+        <div style="will-change: contain">
+          <div id="my-target-positioning" style="position: fixed"></div>
+        </div>
+        <div id="my-anchor-positioning"></div>`,
+      valid: false,
+    },
+    {
+      name: 'an ancestor with will-change: transform-origin is not a CB',
+      html: `
+        <div style="will-change: transform-origin">
+          <div id="my-target-positioning" style="position: fixed"></div>
+        </div>
+        <div id="my-anchor-positioning"></div>`,
+      valid: true,
+    },
+    {
+      name: 'an ancestor with transform-style: preserve-3d is a CB',
+      html: `
+        <div style="transform-style: preserve-3d">
+          <div id="my-target-positioning" style="position: fixed"></div>
+        </div>
+        <div id="my-anchor-positioning"></div>`,
+      valid: false,
+    },
+    {
+      name: 'an ancestor with offset-path is a CB',
+      html: `
+        <div style="offset-path: path('M0,0 L10,10')">
+          <div id="my-target-positioning" style="position: fixed"></div>
+        </div>
+        <div id="my-anchor-positioning"></div>`,
+      valid: false,
+    },
+    {
       name: 'a transformed ancestor is not the CB of a popover target',
       html: `
         <div style="transform: translateX(1px)">
@@ -672,6 +744,43 @@ test.describe('top layer order', () => {
         <script>
           document.getElementById('my-target-positioning').showPopover();
         </script>`,
+      valid: true,
+    },
+    {
+      name: 'a modal dialog target accepts a later absolute anchor',
+      html: `
+        <dialog id="my-target-positioning"></dialog>
+        <div id="my-anchor-positioning" style="position: absolute"></div>
+        <script>
+          document.getElementById('my-target-positioning').showModal();
+        </script>`,
+      valid: true,
+    },
+    {
+      name: 'a nested popover target accepts a later anchor in the outer popover',
+      html: `
+        <div popover>
+          <div id="my-target-positioning" popover></div>
+          <div id="my-anchor-positioning" style="position: absolute"></div>
+        </div>`,
+      valid: true,
+    },
+    {
+      name: 'a target in a popover does not accept an anchor in a nested popover',
+      html: `
+        <div popover>
+          <div popover><div id="my-anchor-positioning"></div></div>
+          <div id="my-target-positioning" style="position: absolute"></div>
+        </div>`,
+      valid: false,
+    },
+    {
+      name: 'a popover target accepts an anchor in an unrelated later popover',
+      html: `
+        <div id="my-target-positioning" popover></div>
+        <div popover>
+          <div id="my-anchor-positioning" style="position: absolute"></div>
+        </div>`,
       valid: true,
     },
     {
@@ -719,6 +828,81 @@ test.describe('top layer order', () => {
       expect(result).toBe(valid);
     });
   }
+});
+
+test('a target in a shadow tree is in the top layer of a popover around its host', async ({
+  browser,
+}) => {
+  const page = await buildPage(browser);
+  await page.setContent(
+    `
+      <div popover>
+        <div id="my-anchor-positioning"></div>
+        <div id="host"></div>
+      </div>
+      <script>
+        document.getElementById('host').attachShadow({ mode: 'open' })
+          .innerHTML = '<div id="target" style="position: absolute"></div>';
+      </script>
+  `,
+    { waitUntil: 'load' },
+  );
+  const valid = await page.evaluate(async () => {
+    const target = document
+      .getElementById('host')!
+      .shadowRoot!.getElementById('target')!;
+    return await isAcceptableAnchorElement(
+      document.getElementById('my-anchor-positioning')!,
+      /* anchorName: */ null,
+      target,
+      /* scopeSelector: */ null,
+    );
+  });
+  await page.close();
+  expect(valid).toBe(true);
+});
+
+test('pseudo-element anchors are tested in tree order', async ({ browser }) => {
+  const page = await buildPage(browser);
+  await page.setContent(
+    `
+      <style>
+        #host::before { content: 'before'; }
+        #host::after { content: 'after'; }
+        #target { position: absolute; }
+      </style>
+      <div id="host"><span id="child">child</span></div>
+      <div id="target"></div>
+  `,
+    { waitUntil: 'load' },
+  );
+  const content = await page.evaluate(async () => {
+    const anchor = await validatedForPositioning(
+      document.getElementById('target'),
+      /* anchorName: */ null,
+      [
+        {
+          selector: '#host::after',
+          elementPart: '#host',
+          pseudoElementPart: '::after',
+        },
+        { selector: '#child', elementPart: '#child' },
+        {
+          selector: '#host::before',
+          elementPart: '#host',
+          pseudoElementPart: '::before',
+        },
+      ],
+      /* scopeSelectors: */ [],
+      { roots: [document] },
+    );
+    if (!anchor) return null;
+    return 'fakePseudoElement' in anchor
+      ? anchor.computedStyle.content
+      : anchor.id;
+  });
+  await page.close();
+  expect(content).toBe('"after"');
 });
 
 test('top layer - valid - absolutely positioned top-layer anchor with top-layer target - WPT anchor-position-top-layer-003', async ({
@@ -1006,8 +1190,8 @@ test('top layer - invalid - top-layer anchor with non-top-layer target - WPT anc
   expect(valid).toBe(false);
 });
 
-// This test fails because the polyfill cannot read the order of the top layer,
-// so it compares two top-layer elements in DOM order.
+// This test fails because the polyfill cannot read the order of the top layer.
+// It treats an anchor in a different top layer as lower than the target.
 // https://github.com/oddbird/css-anchor-positioning/issues/95
 test.skip('top layer - invalid - succeeding top-layer anchor with top-layer target - WPT anchor-position-top-layer-006', async ({
   browser,
