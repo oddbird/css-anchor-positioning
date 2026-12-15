@@ -283,6 +283,22 @@ describe('fallback', () => {
       });
     });
 
+    describe('flip-block flip-start', () => {
+      it('flips the block axis, then swaps the axes', () => {
+        setup(
+          `${propWrap('top')}: anchor(bottom);${propWrap('left')}: anchor(end)`,
+        );
+        expect(
+          applyTryTacticsToSelector('#ref', ['flip-block', 'flip-start']),
+        ).toEqual({
+          top: 'anchor(end)',
+          left: 'revert',
+          bottom: 'revert',
+          right: 'anchor(left)',
+        });
+      });
+    });
+
     describe('in a `@position-try` block', () => {
       it('flips logical anchors only on the flipped axis', () => {
         expect(

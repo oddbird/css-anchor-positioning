@@ -289,8 +289,9 @@ function mapProperty(
 
 type InsetAxis = 'block' | 'inline';
 
-// The axis of an inset property, assuming a horizontal writing mode. Returns
-// undefined for the `inset` shorthand.
+// The axis of an inset property, assuming a horizontal writing mode. The
+// `inset-block` and `inset-inline` shorthands count as their axis. Returns
+// undefined for `inset` and for properties that are not insets.
 function getInsetAxis(
   property: AcceptedPositionTryProperty,
 ): InsetAxis | undefined {
