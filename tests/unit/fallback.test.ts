@@ -522,6 +522,38 @@ describe('fallback', () => {
       expect(styleData[2].el?.isConnected).toBe(false);
     });
 
+    it('reuses the generated style for inline styles from an earlier run', () => {
+      document.head.innerHTML = `
+        <style data-generated-by-polyfill="true"
+          data-anchor-polyfill-inline-fallbacks="true">
+          [data-anchor-polyfill="--up-try-aaaaaaaaaaaa"] { top: 1px }
+          [data-anchor-polyfill="--other-try-bbbbbbbbbbbb"] { top: 2px }
+        </style>
+      `;
+      const previous = document.head.firstElementChild;
+      document.body.innerHTML = `<div data-has-inline-styles="abc"></div>`;
+      const el = document.body.firstElementChild as HTMLElement;
+      const styleData: StyleData[] = [
+        { css: '@position-try --up { top: auto; bottom: anchor(top); }' },
+        {
+          el,
+          css: '[data-has-inline-styles="abc"] { position-try-fallbacks: --up }',
+        },
+      ];
+
+      parsePositionFallbacks(styleData);
+
+      expect(styleData).toHaveLength(3);
+      expect(styleData[2].el).toBe(previous);
+      const css = styleData[2].css;
+      // The earlier rule for `--up` is replaced, and the rule for a name that
+      // this run does not write stays.
+      expect(css).not.toContain('--up-try-aaaaaaaaaaaa');
+      expect(css.match(/--up-try-/g)).toHaveLength(1);
+      expect(css).toContain('--other-try-bbbbbbbbbbbb');
+      document.head.replaceChildren();
+    });
+
     it('skips fallback rules for inline styles outside a document', () => {
       const el = document.createElement('div');
       el.setAttribute('data-has-inline-styles', 'abc');

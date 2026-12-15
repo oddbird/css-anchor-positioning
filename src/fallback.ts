@@ -6,6 +6,7 @@ import type {
   Identifier,
   Raw,
   Rule,
+  Selector,
   SelectorList,
   Value,
 } from 'css-tree';
@@ -591,6 +592,35 @@ function getFallbackSelector(uuid: string) {
   });
 }
 
+// Marks the generated `<style>` that holds the fallback rules for inline styles
+const INLINE_FALLBACK_STYLE_ATTRIBUTE = 'data-anchor-polyfill-inline-fallbacks';
+
+/**
+ * Remove the rules from an earlier run in the generated `<style>` for inline
+ * styles whose fallback names are in `names`, because this run adds new rules
+ * for them. The name in a fallback id stays the same between runs. Rules for
+ * other names stay, because they can belong to inline targets that this run
+ * does not read (for example with the `elements` option).
+ */
+function removeReplacedInlineFallbackRules(css: string, names: Set<string>) {
+  const ast = getAST(css);
+  if (ast.type === 'StyleSheet') {
+    ast.children.forEach((node, item, list) => {
+      if (node.type !== 'Rule' || node.prelude.type !== 'SelectorList') return;
+      const attr = (node.prelude.children.first as Selector | null)?.children
+        .first;
+      if (
+        attr?.type === 'AttributeSelector' &&
+        attr.value?.type === 'String' &&
+        names.has(attr.value.value.replace(/-try-[\w-]{12}$/, ''))
+      ) {
+        list.remove(item);
+      }
+    });
+  }
+  return generateCSS(ast);
+}
+
 // Whether the style data holds an element's inline styles, rather than a
 // stylesheet. See `fetchInlineStyles`. This follows the same order of checks as
 // `transformCSS`.
@@ -634,21 +664,30 @@ export function parsePositionFallbacks(styleData: StyleData[]) {
   // targets with inline `position-try-fallbacks` go into a generated `<style>`
   // for each tree instead. It is added to `styleData`, so that later steps
   // rewrite its `anchor()` functions. `transformCSS` adds it to the DOM, so
-  // nothing is left behind if a later step fails.
+  // nothing is left behind if a later step fails. A repeated run reuses the
+  // `<style>` from an earlier run, so a new one is not added each time.
   const inlineFallbackStyles = new Map<
     StyleContainer,
-    { data: StyleData; added: Set<string> }
+    { data: StyleData; added: Set<string>; previousCSS: string }
   >();
   const getInlineFallbackStyles = (el: HTMLElement) => {
     const container = getRootStyleContainer(el);
     if (!container) return undefined;
     let styles = inlineFallbackStyles.get(container);
     if (!styles) {
-      const styleEl = document.createElement('style');
-      styleEl.setAttribute(POLYFILLED_STYLE_ATTRIBUTE, 'true');
+      let styleEl = container.querySelector<HTMLStyleElement>(
+        `style[${INLINE_FALLBACK_STYLE_ATTRIBUTE}]`,
+      );
+      const previousCSS = styleEl?.textContent ?? '';
+      if (!styleEl) {
+        styleEl = document.createElement('style');
+        styleEl.setAttribute(POLYFILLED_STYLE_ATTRIBUTE, 'true');
+        styleEl.setAttribute(INLINE_FALLBACK_STYLE_ATTRIBUTE, 'true');
+      }
       styles = {
         data: { el: styleEl, css: '', changed: true, container },
         added: new Set(),
+        previousCSS,
       };
       inlineFallbackStyles.set(container, styles);
     }
@@ -804,7 +843,11 @@ export function parsePositionFallbacks(styleData: StyleData[]) {
       styleObj.changed = true;
     }
   }
-  for (const { data } of inlineFallbackStyles.values()) {
+  for (const { data, added, previousCSS } of inlineFallbackStyles.values()) {
+    if (previousCSS) {
+      data.css =
+        removeReplacedInlineFallbackRules(previousCSS, added) + data.css;
+    }
     styleData.push(data);
   }
   return { fallbackTargets, validPositions };
