@@ -362,6 +362,42 @@ export function getBoxOffsetParent(el: Element): Element | Window {
 export const boxPlatform: Platform = {
   ...platform,
   getOffsetParent: getBoxOffsetParent,
+  getElementRects(data) {
+    const rects = platform.getElementRects.call(this, data);
+    const offsetParent = getBoxOffsetParent(data.floating);
+    // Floating UI measures the reference relative to the offset parent only
+    // when the offset parent is an `HTMLElement`. A positioned `<math>` element
+    // can also be the containing block, so measure relative to its padding
+    // box here. In other cases return Floating UI's result as it is: an extra
+    // `await` would delay the first position values (see
+    // `getBoxOffsetParent`).
+    if (
+      !(offsetParent instanceof Element) ||
+      offsetParent instanceof HTMLElement
+    ) {
+      return rects;
+    }
+    return Promise.resolve(rects).then((result) => {
+      const parentRect = offsetParent.getBoundingClientRect();
+      const referenceRect = data.reference.getBoundingClientRect();
+      return {
+        ...result,
+        reference: {
+          ...result.reference,
+          x:
+            referenceRect.left -
+            parentRect.left -
+            offsetParent.clientLeft +
+            offsetParent.scrollLeft,
+          y:
+            referenceRect.top -
+            parentRect.top -
+            offsetParent.clientTop +
+            offsetParent.scrollTop,
+        },
+      };
+    });
+  },
 };
 
 export const getOffsetParent = async (el: Element) => {

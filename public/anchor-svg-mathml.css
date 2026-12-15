@@ -129,3 +129,31 @@
   left: anchor(right);
   color: var(--brand-pink);
 }
+
+#my-math-cb {
+  position: relative;
+  display: block;
+  padding: 20px;
+  margin-left: 60px;
+  border: 4px solid var(--brand-blue);
+}
+
+#my-anchor-mi-cb {
+  anchor-name: --my-anchor-mi-cb;
+}
+
+#my-target-mi-cb {
+  position: absolute;
+  position-anchor: --my-anchor-mi-cb;
+  top: anchor(bottom);
+  left: anchor(right);
+  color: var(--brand-orange);
+}
+
+#my-target-mi-cb-end {
+  position: absolute;
+  position-anchor: --my-anchor-mi-cb;
+  bottom: anchor(top);
+  right: anchor(left);
+  color: var(--brand-pink);
+}

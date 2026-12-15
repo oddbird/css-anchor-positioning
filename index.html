@@ -1842,14 +1842,27 @@ CSS inside the anchor-manual.css file:
           <mi id="my-target-mi">c</mi>
         </math>
       </div>
+      <div class="demo-elements">
+        <math id="my-math-cb" display="block">
+          <mi>w</mi>
+          <mo>+</mo>
+          <mi id="my-anchor-mi-cb">x</mi>
+          <mo>+</mo>
+          <mi id="my-target-mi-cb">y</mi>
+          <mi id="my-target-mi-cb-end">z</mi>
+        </math>
+      </div>
       <p class="note">
         With polyfill applied: In the first box, Target is positioned at the
         bottom right corner of the <code>&lt;mi&gt;x&lt;/mi&gt;</code> anchor.
         In the second box, the orange <code>&lt;math&gt;</code> element is at
         the bottom right corner of the Anchor, and the pink
         <code>&lt;mi&gt;c&lt;/mi&gt;</code> element is at its top right corner.
-        Some browsers do not position MathML child elements, so the pink element
-        can stay in place.
+        In the third box, the positioned <code>&lt;math&gt;</code> element is
+        the containing block: the orange <code>&lt;mi&gt;</code> is at the
+        bottom right corner of <code>&lt;mi&gt;x&lt;/mi&gt;</code>, and the pink
+        one is at its top left corner. Some browsers do not position MathML
+        child elements, so these elements can stay in place.
       </p>
       <pre><code class="language-css"
 >#my-anchor-mi {

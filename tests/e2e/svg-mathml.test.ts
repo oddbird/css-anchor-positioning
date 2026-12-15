@@ -248,3 +248,30 @@ test('applies an inline `position-area` to an outer `<svg>`', async ({
     })
     .toBeLessThanOrEqual(1);
 });
+
+test('positions MathML targets in a `<math>` containing block', async ({
+  page,
+  browserName,
+}) => {
+  // WebKit 17.4 (Playwright 1.43.1) uses the old MathML renderer, which
+  // ignores `top` and `left` on an absolutely positioned MathML child.
+  test.skip(
+    browserName === 'webkit',
+    'WebKit does not position MathML child elements',
+  );
+  await applyPolyfill(page);
+  const anchor = await getRect(page, '#my-anchor-mi-cb');
+
+  await expect
+    .poll(async () => {
+      const target = await getRect(page, '#my-target-mi-cb');
+      const end = await getRect(page, '#my-target-mi-cb-end');
+      return Math.max(
+        Math.abs(target.top - anchor.bottom),
+        Math.abs(target.left - anchor.right),
+        Math.abs(end.bottom - anchor.top),
+        Math.abs(end.right - anchor.left),
+      );
+    })
+    .toBeLessThanOrEqual(1);
+});
