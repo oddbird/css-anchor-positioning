@@ -612,6 +612,24 @@ test.describe('containing block', () => {
       valid: false,
     },
     {
+      name: 'a positioned ancestor with display: contents is not a CB',
+      html: `
+        <div style="position: relative; display: contents">
+          <div id="my-target-positioning" style="position: absolute"></div>
+        </div>
+        <div id="my-anchor-positioning"></div>`,
+      valid: true,
+    },
+    {
+      name: 'a transformed ancestor with display: contents is not a CB',
+      html: `
+        <div style="transform: translateX(1px); display: contents">
+          <div id="my-target-positioning" style="position: fixed"></div>
+        </div>
+        <div id="my-anchor-positioning"></div>`,
+      valid: true,
+    },
+    {
       name: 'a transformed ancestor is not the CB of a popover target',
       html: `
         <div style="transform: translateX(1px)">

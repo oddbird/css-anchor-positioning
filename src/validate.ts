@@ -149,10 +149,13 @@ async function getContainingBlock(element: HTMLElement) {
   let currentParent = element.parentElement;
 
   while (currentParent) {
+    // An element with `display: contents` makes no box, so it is never a
+    // containing block.
     if (
-      isContainingBlockForAll(currentParent) ||
-      (position === 'absolute' &&
-        !hasStyle(currentParent, 'position', 'static'))
+      !hasStyle(currentParent, 'display', 'contents') &&
+      (isContainingBlockForAll(currentParent) ||
+        (position === 'absolute' &&
+          !hasStyle(currentParent, 'position', 'static')))
     ) {
       return currentParent;
     }
