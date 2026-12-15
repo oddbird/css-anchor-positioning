@@ -64,3 +64,41 @@ test('does not position an element inside an `<svg>`', async ({ page }) => {
 
   expect(await getRect(page, '#my-target-svg-rect')).toEqual(before);
 });
+
+test('positions an outer `<svg>` target with `anchor()`', async ({ page }) => {
+  await applyPolyfill(page);
+  const anchor = await getRect(page, '#my-anchor-svg-target');
+
+  await expect
+    .poll(async () => {
+      const target = await getRect(page, '#my-target-svg-positioned');
+      return [target.top, target.left].map(Math.round);
+    })
+    .toEqual([anchor.bottom, anchor.right].map(Math.round));
+});
+
+test('sizes an outer `<svg>` target with `anchor-size()`', async ({ page }) => {
+  await applyPolyfill(page);
+  const anchor = await getRect(page, '#my-anchor-svg-target');
+
+  await expect
+    .poll(async () => {
+      const target = await getRect(page, '#my-target-svg-size');
+      return [target.top, target.left, target.width].map(Math.round);
+    })
+    .toEqual([anchor.bottom, anchor.left, anchor.width].map(Math.round));
+});
+
+test('flips an outer `<svg>` target with `position-try-fallbacks`', async ({
+  page,
+}) => {
+  await applyPolyfill(page);
+  const anchor = await getRect(page, '#my-anchor-svg-flip');
+
+  await expect
+    .poll(async () => {
+      const target = await getRect(page, '#my-target-svg-flip');
+      return [target.top, target.left].map(Math.round);
+    })
+    .toEqual([anchor.bottom, anchor.left].map(Math.round));
+});

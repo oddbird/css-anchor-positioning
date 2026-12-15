@@ -1673,6 +1673,76 @@ CSS inside the anchor-manual.css file:
   left: anchor(--my-anchor-svg right);
 }</code></pre>
     </section>
+    <section id="svg-target" class="demo-item">
+      <h2>
+        <a href="#svg-target" aria-hidden="true">🔗</a>
+        SVG target
+      </h2>
+      <div style="position: relative" class="demo-elements">
+        <div id="my-anchor-svg-target" class="anchor">Anchor</div>
+        <svg
+          id="my-target-svg-positioned"
+          width="40"
+          height="40"
+          viewBox="0 0 40 40"
+          aria-hidden="true"
+        >
+          <circle cx="20" cy="20" r="20" />
+        </svg>
+        <svg
+          id="my-target-svg-size"
+          height="20"
+          viewBox="0 0 40 20"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <rect width="40" height="20" />
+        </svg>
+      </div>
+      <div
+        style="position: relative; height: 150px"
+        class="demo-elements tight"
+      >
+        <div id="my-anchor-svg-flip" class="anchor">Anchor</div>
+        <svg
+          id="my-target-svg-flip"
+          width="40"
+          height="40"
+          viewBox="0 0 40 40"
+          aria-hidden="true"
+        >
+          <circle cx="20" cy="20" r="20" />
+        </svg>
+      </div>
+      <p class="note">
+        With polyfill applied: the orange circle is positioned at the bottom
+        right corner of the first Anchor. The pink bar is under the first Anchor
+        and has the same width. The second orange circle does not fit above the
+        second Anchor, so it flips to sit under it.
+      </p>
+      <pre><code class="language-css"
+>#my-target-svg-positioned {
+  position: absolute;
+  top: anchor(--my-anchor-svg-target bottom);
+  left: anchor(--my-anchor-svg-target right);
+}
+
+#my-target-svg-size {
+  position: absolute;
+  position-anchor: --my-anchor-svg-target;
+  top: anchor(bottom);
+  left: anchor(left);
+  width: anchor-size(width);
+}
+
+#my-target-svg-flip {
+  position: absolute;
+  position-anchor: --my-anchor-svg-flip;
+  bottom: anchor(top);
+  left: anchor(left);
+  position-try-fallbacks: flip-block;
+}</code></pre>
+    </section>
     <section id="shadow-dom">
       <h2>
         <a href="#shadow-com" aria-hidden="true">🔗</a>

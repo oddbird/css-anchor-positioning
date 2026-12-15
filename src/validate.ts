@@ -7,6 +7,7 @@ import {
   hasAnchorName,
   hasAnchorScope,
   hasStyle,
+  isBoxElement,
   type Selector,
 } from './dom.js';
 import { type AnchorPositioningRoot } from './polyfill.js';
@@ -86,7 +87,7 @@ async function getContainingBlock(element: Element) {
 export async function isAcceptableAnchorElement(
   el: BoxElement,
   anchorName: string | null,
-  queryEl: HTMLElement,
+  queryEl: Element,
   scopeSelector: string | null,
 ) {
   const elContainingBlock = await getContainingBlock(el);
@@ -131,7 +132,7 @@ export async function isAcceptableAnchorElement(
     const lastInChain = anchorCBchain[anchorCBchain.length - 1];
 
     if (
-      lastInChain instanceof HTMLElement &&
+      lastInChain instanceof Element &&
       !(!isAbsolutelyPositioned(lastInChain) || precedes(lastInChain, queryEl))
     ) {
       return false;
@@ -189,14 +190,15 @@ function getScope(element: Element, anchorName: string, scopeSelector: string) {
  * https://drafts.csswg.org/css-anchor-position-1/#target
  */
 export async function validatedForPositioning(
-  targetEl: HTMLElement | null,
+  targetEl: Element | null,
   anchorName: string | null,
   anchorSelectors: Selector[],
   scopeSelectors: Selector[],
   options: { roots: AnchorPositioningRoot[] },
 ) {
   if (!(
-    targetEl instanceof HTMLElement &&
+    targetEl &&
+    isBoxElement(targetEl) &&
     anchorSelectors.length &&
     isAbsolutelyPositioned(targetEl)
   )) {
