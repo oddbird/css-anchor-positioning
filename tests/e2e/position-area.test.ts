@@ -60,7 +60,7 @@ test.describe('a target that is already wrapped', () => {
   // On failure, the message shows the boxes, to help find the cause.
   async function expectTargetEdge(
     page: Page,
-    edge: 'top' | 'bottom',
+    edge: 'top' | 'bottom' | 'left',
     expected: number,
   ) {
     await expect(async () => {
@@ -86,14 +86,16 @@ test.describe('a target that is already wrapped', () => {
   }
 
   test('keeps its anchor for a second position-area rule', async ({ page }) => {
-    await page.setContent(html('.target.alt { position-area: top; }'));
+    // `right` does not depend on the size of the offset parent. In Firefox,
+    // that parent is the `<body>`, which has no height on this page.
+    await page.setContent(html('.target.alt { position-area: right; }'));
     await page.waitForFunction(() => 'runPolyfill' in window);
     await page.evaluate(() =>
       (
         window as unknown as { runPolyfill: () => Promise<unknown> }
       ).runPolyfill(),
     );
-    await expectTargetEdge(page, 'bottom', 200);
+    await expectTargetEdge(page, 'left', 250);
   });
 
   test('keeps its anchor when the polyfill runs again', async ({ page }) => {
