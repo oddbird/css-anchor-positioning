@@ -13,6 +13,7 @@ import { clone, List } from 'css-tree/utils';
 import walk from 'css-tree/walker';
 import { nanoid } from 'nanoid/non-secure';
 
+import { POLYFILLED_STYLE_ATTRIBUTE } from './cascade.js';
 import { getCSSPropertyValue } from './dom.js';
 import {
   type AnchorPosition,
@@ -38,10 +39,12 @@ import {
   type DeclarationWithValue,
   generateCSS,
   getAST,
+  getRootStyleContainer,
   getSelectors,
   INSTANCE_UUID,
   isAnchorFunction,
   splitCommaList,
+  type StyleContainer,
   type StyleData,
 } from './utils.js';
 
@@ -537,6 +540,38 @@ export function getPositionTryRules(node: Atrule) {
   return {};
 }
 
+/**
+ * Build the selector that scopes a generated fallback rule to the targets that
+ * use it. The id can contain the target's selector, which can contain quotes
+ * (e.g. `[data-has-inline-styles="..."]`), so it is written as an escaped CSS
+ * string.
+ */
+function getFallbackSelector(uuid: string) {
+  return generateCSS({
+    type: 'AttributeSelector',
+    name: { type: 'Identifier', name: 'data-anchor-polyfill' },
+    matcher: '=',
+    value: { type: 'String', value: uuid },
+    flags: null,
+  });
+}
+
+// Whether the style data holds an element's inline styles, rather than a
+// stylesheet. See `fetchInlineStyles`. This follows the same order of checks as
+// `transformCSS`.
+function isInlineStyleData(
+  data: StyleData,
+): data is StyleData & { el: HTMLElement } {
+  const { el, sheet } = data;
+  return (
+    !sheet &&
+    el !== undefined &&
+    el.tagName.toLowerCase() !== 'style' &&
+    !(el instanceof HTMLLinkElement) &&
+    el.hasAttribute('data-has-inline-styles')
+  );
+}
+
 export function parsePositionFallbacks(styleData: StyleData[]) {
   const fallbacks: Fallbacks = {};
   const fallbackTargets: FallbackTargets = {};
@@ -559,6 +594,31 @@ export function parsePositionFallbacks(styleData: StyleData[]) {
       },
     });
   }
+
+  // A rule cannot be written into an inline style, so the fallback rules for
+  // targets with inline `position-try-fallbacks` go into a generated `<style>`
+  // for each tree instead. It is added to `styleData`, so that later steps
+  // rewrite its `anchor()` functions. `transformCSS` adds it to the DOM, so
+  // nothing is left behind if a later step fails.
+  const inlineFallbackStyles = new Map<
+    StyleContainer,
+    { data: StyleData; added: Set<string> }
+  >();
+  const getInlineFallbackStyles = (el: HTMLElement) => {
+    const container = getRootStyleContainer(el);
+    if (!container) return undefined;
+    let styles = inlineFallbackStyles.get(container);
+    if (!styles) {
+      const styleEl = document.createElement('style');
+      styleEl.setAttribute(POLYFILLED_STYLE_ATTRIBUTE, 'true');
+      styles = {
+        data: { el: styleEl, css: '', changed: true, container },
+        added: new Set(),
+      };
+      inlineFallbackStyles.set(container, styles);
+    }
+    return styles;
+  };
 
   // Then, find all `position-try` and related declarations,
   // and add in block contents (scoped to unique data-attrs)
@@ -626,7 +686,7 @@ export function parsePositionFallbacks(styleData: StyleData[]) {
             }
 
             if (name && fallbacks[name]) {
-              const dataAttr = `[data-anchor-polyfill="${fallbacks[name].uuid}"]`;
+              const dataAttr = getFallbackSelector(fallbacks[name].uuid);
               // Store mapping of data-attr to target selectors
               fallbackTargets[dataAttr] ??= [];
               fallbackTargets[dataAttr].push(selector);
@@ -639,12 +699,20 @@ export function parsePositionFallbacks(styleData: StyleData[]) {
                 anchorPosition.fallbacks.push(fallbacks[name]);
               }
 
-              // Inject the generated `@position-try` block once per stylesheet,
-              // scoped to a unique data-attr.
-              if (!fallbacksAdded.has(name)) {
-                fallbacksAdded.add(name);
+              // Inject the generated `@position-try` block once per stylesheet
+              // (or once per tree, for inline styles), scoped to a unique
+              // data-attr.
+              const isInline = isInlineStyleData(styleObj);
+              const inlineStyles = isInline
+                ? getInlineFallbackStyles(styleObj.el)
+                : undefined;
+              // An inline target that is not in a document or shadow root has
+              // nowhere to put the rule, so it is skipped.
+              const added = inlineStyles?.added ?? fallbacksAdded;
+              if (!(isInline && !inlineStyles) && !added.has(name)) {
+                added.add(name);
 
-                this.stylesheet?.children.prependData({
+                const fallbackRule: Rule = {
                   type: 'Rule',
                   prelude: {
                     type: 'Raw',
@@ -666,8 +734,13 @@ export function parsePositionFallbacks(styleData: StyleData[]) {
                       ),
                     ),
                   },
-                });
-                changed = true;
+                };
+                if (inlineStyles) {
+                  inlineStyles.data.css += generateCSS(fallbackRule);
+                } else {
+                  this.stylesheet?.children.prependData(fallbackRule);
+                  changed = true;
+                }
               }
             }
           });
@@ -695,6 +768,9 @@ export function parsePositionFallbacks(styleData: StyleData[]) {
       styleObj.css = generateCSS(ast);
       styleObj.changed = true;
     }
+  }
+  for (const { data } of inlineFallbackStyles.values()) {
+    styleData.push(data);
   }
   return { fallbackTargets, validPositions };
 }
