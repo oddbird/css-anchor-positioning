@@ -151,3 +151,54 @@ test('positions a fixed outer `<svg>` target against the viewport', async ({
     })
     .toEqual([0, 0]);
 });
+
+test('positions a target against a MathML `<mi>` anchor', async ({ page }) => {
+  await applyPolyfill(page);
+  const anchor = await getRect(page, '#my-anchor-mi');
+
+  await expect
+    .poll(async () => {
+      const target = await getRect(page, '#my-target-of-mi');
+      return Math.max(
+        Math.abs(target.top - anchor.bottom),
+        Math.abs(target.left - anchor.right),
+      );
+    })
+    .toBeLessThanOrEqual(1);
+});
+
+test('positions a `<math>` target', async ({ page }) => {
+  await applyPolyfill(page);
+  const anchor = await getRect(page, '#my-anchor-for-mathml');
+
+  await expect
+    .poll(async () => {
+      const target = await getRect(page, '#my-target-math-element');
+      return Math.max(
+        Math.abs(target.top - anchor.bottom),
+        Math.abs(target.left - anchor.right),
+      );
+    })
+    .toBeLessThanOrEqual(1);
+});
+
+test('positions a MathML `<mi>` target', async ({ page, browserName }) => {
+  // WebKit 17.4 (Playwright 1.43.1) uses the old MathML renderer, which
+  // ignores `top` and `left` on an absolutely positioned MathML child.
+  test.skip(
+    browserName === 'webkit',
+    'WebKit does not position MathML child elements',
+  );
+  await applyPolyfill(page);
+  const anchor = await getRect(page, '#my-anchor-for-mathml');
+
+  await expect
+    .poll(async () => {
+      const target = await getRect(page, '#my-target-mi');
+      return Math.max(
+        Math.abs(target.top - anchor.top),
+        Math.abs(target.left - anchor.right),
+      );
+    })
+    .toBeLessThanOrEqual(1);
+});

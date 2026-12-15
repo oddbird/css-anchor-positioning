@@ -1815,6 +1815,68 @@ CSS inside the anchor-manual.css file:
   left: anchor(right);
 }</code></pre>
     </section>
+    <section id="mathml" class="demo-item">
+      <h2>
+        <a href="#mathml" aria-hidden="true">🔗</a>
+        MathML anchors and targets
+      </h2>
+      <div style="position: relative" class="demo-elements">
+        <math display="block">
+          <mi id="my-anchor-mi">x</mi>
+          <mo>+</mo>
+          <mi>y</mi>
+        </math>
+        <div id="my-target-of-mi" class="target">Target</div>
+      </div>
+      <div style="position: relative" class="demo-elements">
+        <div id="my-anchor-for-mathml" class="anchor">Anchor</div>
+        <math id="my-target-math-element">
+          <msup>
+            <mi>a</mi>
+            <mn>2</mn>
+          </msup>
+        </math>
+        <math>
+          <mi>b</mi>
+          <mo>=</mo>
+          <mi id="my-target-mi">c</mi>
+        </math>
+      </div>
+      <p class="note">
+        With polyfill applied: In the first box, Target is positioned at the
+        bottom right corner of the <code>&lt;mi&gt;x&lt;/mi&gt;</code> anchor.
+        In the second box, the orange <code>&lt;math&gt;</code> element is at
+        the bottom right corner of the Anchor, and the pink
+        <code>&lt;mi&gt;c&lt;/mi&gt;</code> element is at its top right corner.
+        Some browsers do not position MathML child elements, so the pink element
+        can stay in place.
+      </p>
+      <pre><code class="language-css"
+>#my-anchor-mi {
+  anchor-name: --my-anchor-mi;
+}
+
+#my-target-of-mi {
+  position: absolute;
+  position-anchor: --my-anchor-mi;
+  top: anchor(bottom);
+  left: anchor(right);
+}
+
+#my-target-math-element {
+  position: absolute;
+  position-anchor: --my-anchor-for-mathml;
+  top: anchor(bottom);
+  left: anchor(right);
+}
+
+#my-target-mi {
+  position: absolute;
+  position-anchor: --my-anchor-for-mathml;
+  top: anchor(top);
+  left: anchor(right);
+}</code></pre>
+    </section>
     <section id="shadow-dom">
       <h2>
         <a href="#shadow-com" aria-hidden="true">🔗</a>

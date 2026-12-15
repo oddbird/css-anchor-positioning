@@ -98,3 +98,34 @@
   left: anchor(right);
   fill: var(--brand-orange);
 }
+
+#my-anchor-mi {
+  anchor-name: --my-anchor-mi;
+}
+
+#my-target-of-mi {
+  position: absolute;
+  position-anchor: --my-anchor-mi;
+  top: anchor(bottom);
+  left: anchor(right);
+}
+
+#my-anchor-for-mathml {
+  anchor-name: --my-anchor-for-mathml;
+}
+
+#my-target-math-element {
+  position: absolute;
+  position-anchor: --my-anchor-for-mathml;
+  top: anchor(bottom);
+  left: anchor(right);
+  color: var(--brand-orange);
+}
+
+#my-target-mi {
+  position: absolute;
+  position-anchor: --my-anchor-for-mathml;
+  top: anchor(top);
+  left: anchor(right);
+  color: var(--brand-pink);
+}
