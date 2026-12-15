@@ -99,7 +99,7 @@ export type PositionAreaContainingBlock = boolean | 'auto';
  * ignored because the polyfill overrides them on the target regardless.
  */
 export function hasContainingBlockDependentDeclaration(
-  element: HTMLElement,
+  element: BoxElement,
 ): boolean {
   for (const prop of SIZING_PROPS) {
     const val = getCSSPropertyValue(element, prop);
@@ -395,7 +395,7 @@ function isValidPositionAreaValue(value: [string, string]): boolean {
 
 export type InsetValue = 0 | 'top' | 'bottom' | 'left' | 'right';
 
-const getDirectionalStyles = (el: HTMLElement) => {
+const getDirectionalStyles = (el: Element) => {
   const styles = getComputedStyle(el);
   return {
     writingMode: styles.writingMode,
@@ -403,7 +403,7 @@ const getDirectionalStyles = (el: HTMLElement) => {
   };
 };
 
-const getWritingMode = async (el: HTMLElement, type: WritingMode) => {
+const getWritingMode = async (el: Element, type: WritingMode) => {
   const offsetParent = await getOffsetParent(el);
   switch (type) {
     case WritingMode.Logical:
@@ -439,7 +439,7 @@ const getWritingModeModifiedGrid = async (
     block: [PositionAreaGridValue, PositionAreaGridValue, WritingMode];
     inline: [PositionAreaGridValue, PositionAreaGridValue, WritingMode];
   },
-  targetElement: HTMLElement,
+  targetElement: BoxElement,
 ) => {
   const relevantWritingMode = getRelevantWritingMode(block[2], inline[2]);
 
@@ -540,7 +540,7 @@ export interface PositionAreaTargetData {
   anchorEl: BoxElement | PseudoElement | null;
   // Present only when the target is wrapped (see `positionAreaContainingBlock`).
   wrapperEl?: HTMLElement;
-  targetEl: HTMLElement;
+  targetEl: BoxElement;
 }
 
 function isPositionAreaDeclaration(
@@ -652,7 +652,7 @@ export function addPositionAreaDeclarationBlockStyles(
 }
 
 export function wrapperForPositionedElement(
-  targetEl: HTMLElement,
+  targetEl: BoxElement,
   targetUUID: string,
 ): HTMLElement {
   let wrapperEl: HTMLElement;
@@ -722,7 +722,7 @@ export function wrapperForPositionedElement(
 }
 
 export function markPositionAreaTarget(
-  targetEl: HTMLElement,
+  targetEl: BoxElement,
   targetUUID: string,
 ) {
   // A target can be affected by multiple declarations, so set each targetUUID
@@ -731,7 +731,7 @@ export function markPositionAreaTarget(
 }
 
 export async function dataForPositionAreaTarget(
-  targetEl: HTMLElement,
+  targetEl: BoxElement,
   positionAreaData: PositionAreaDeclaration,
   anchorEl: BoxElement | PseudoElement | null,
   wrap = true,

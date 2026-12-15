@@ -207,7 +207,7 @@ function fetchAdoptedStyleSheets(roots: AnchorPositioningRoot[]) {
 export async function fetchCSS(
   options: NormalizedAnchorPositioningPolyfillOptions,
 ): Promise<StyleData[]> {
-  const targetElements: HTMLElement[] =
+  const targetElements: Element[] =
     options.elements ?? querySelectorAllRoots(options.roots, 'link, style');
   const sources: Partial<StyleData>[] = [];
 

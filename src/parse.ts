@@ -14,6 +14,7 @@ import {
   AnchorScopeValue,
   type BoxElement,
   getCSSPropertyValue,
+  isBoxElement,
   type PseudoElement,
   querySelectorAllRoots,
   type Selector,
@@ -63,7 +64,7 @@ import { validatedForPositioning } from './validate.js';
 type AnchorSelectors = Record<string, Selector[]>;
 
 export interface AnchorFunction {
-  targetEl?: HTMLElement | null;
+  targetEl?: BoxElement | null;
   anchorEl?: BoxElement | PseudoElement | null;
   anchorName?: string;
   anchorSide?: AnchorSide;
@@ -275,13 +276,13 @@ function getAnchorFunctionData(node: CssNode, declaration: Declaration | null) {
  * DOM) from one inherited via a shadow-scoped `:host` rule. Only the former may
  * reference an anchor in the host's outer tree.
  */
-function hasInlinePositionAnchor(el: HTMLElement): boolean {
+function hasInlinePositionAnchor(el: Element): boolean {
   const style = el.getAttribute('style');
   return style ? /(?:^|;)\s*position-anchor\s*:/i.test(style) : false;
 }
 
 async function getAnchorEl(
-  targetEl: HTMLElement | null,
+  targetEl: BoxElement | null,
   anchorObj: AnchorFunction | null,
   options: { roots: AnchorPositioningRoot[] },
   // Snapshots of the anchor-name/scope registries, passed in (rather than read
@@ -749,10 +750,11 @@ export async function parseCSS(
   const anchorScopesSnapshot = anchorScopes;
 
   // Store inline style custom property mappings for each target element
-  const inlineStyles = new Map<HTMLElement, Record<string, string>>();
+  const inlineStyles = new Map<BoxElement, Record<string, string>>();
   // Store any `anchor()` fns
   for (const [targetSel, anchorFns] of Object.entries(anchorFunctions)) {
-    let targets: HTMLElement[];
+    // Only elements that generate a box can be targets.
+    let targets: BoxElement[];
     if (
       targetSel.startsWith('[data-anchor-polyfill=') &&
       fallbackTargets[targetSel]?.length
@@ -762,9 +764,11 @@ export async function parseCSS(
       targets = querySelectorAllRoots(
         options.roots,
         fallbackTargets[targetSel].join(','),
-      );
+      ).filter(isBoxElement);
     } else {
-      targets = querySelectorAllRoots(options.roots, targetSel);
+      targets = querySelectorAllRoots(options.roots, targetSel).filter(
+        isBoxElement,
+      );
     }
     for (const [targetProperty, anchorObjects] of Object.entries(anchorFns) as [
       InsetProperty | SizingProperty,
@@ -827,7 +831,9 @@ export async function parseCSS(
     ([targetSel, positions]) => ({
       targetSel,
       positions,
-      targets: querySelectorAllRoots(options.roots, targetSel),
+      targets: querySelectorAllRoots(options.roots, targetSel).filter(
+        isBoxElement,
+      ),
     }),
   );
 

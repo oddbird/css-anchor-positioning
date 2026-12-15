@@ -153,7 +153,7 @@ an argument.
 
 ### elements
 
-type: `HTMLElements[]`, default: `undefined`
+type: `Element[]`, default: `undefined`
 
 If set, the polyfill will only be applied to the specified elements instead of
 to all styles. Any specified `<link>` and `<style>` elements will be polyfilled.

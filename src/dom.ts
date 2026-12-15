@@ -472,7 +472,7 @@ export const getOffsetParent = async (el: Element) => {
       (await platform.getDocumentElement?.(el)) ||
       window.document.documentElement;
   }
-  return offsetParent as HTMLElement;
+  return offsetParent as Element;
 };
 
 /**
@@ -481,7 +481,7 @@ export const getOffsetParent = async (el: Element) => {
  * matched via `querySelectorAll()` from within the shadow root, so we resolve
  * it manually against the host element.
  */
-function hostMatchesSelector(host: HTMLElement, selector: string): boolean {
+function hostMatchesSelector(host: Element, selector: string): boolean {
   const trimmed = selector.trim();
   if (trimmed === ':host') {
     return true;
@@ -500,13 +500,13 @@ function hostMatchesSelector(host: HTMLElement, selector: string): boolean {
 export const querySelectorAllRoots = (
   roots: AnchorPositioningRoot[],
   selector: string,
-): HTMLElement[] => {
+): Element[] => {
   return roots.flatMap((root) => {
-    const elements = [...root.querySelectorAll(selector)] as HTMLElement[];
+    const elements = [...root.querySelectorAll(selector)];
     // `:host` (and `:host(...)`) selectors don't match via `querySelectorAll()`
     // within a shadow root, so resolve them to the shadow root's host element.
     if (root instanceof ShadowRoot) {
-      const host = root.host as HTMLElement;
+      const host = root.host;
       if (hostMatchesSelector(host, selector)) {
         elements.push(host);
       }
