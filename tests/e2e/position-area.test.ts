@@ -56,13 +56,33 @@ test.describe('a target that is already wrapped', () => {
     </script>
   `;
 
-  async function targetBox(page: Page) {
-    return await page.evaluate(() => {
-      const { top, bottom } = document
-        .getElementById('target')!
-        .getBoundingClientRect();
-      return { top, bottom };
-    });
+  // Layout can settle after `polyfill()` resolves, so retry the measurement.
+  // On failure, the message shows the boxes, to help find the cause.
+  async function expectTargetEdge(
+    page: Page,
+    edge: 'top' | 'bottom',
+    expected: number,
+  ) {
+    await expect(async () => {
+      const boxes = await page.evaluate(() => {
+        const target = document.getElementById('target')!;
+        const box = (el: Element | null) => {
+          if (!el) return null;
+          const { top, bottom, left, right } = el.getBoundingClientRect();
+          return { top, bottom, left, right };
+        };
+        return {
+          target: box(target),
+          parent: target.parentElement?.tagName,
+          wrapper: box(target.parentElement),
+          anchor: box(document.getElementById('anchor')),
+        };
+      });
+      expect(
+        Math.abs(boxes.target![edge] - expected),
+        JSON.stringify(boxes),
+      ).toBeLessThanOrEqual(1);
+    }).toPass({ timeout: 5000 });
   }
 
   test('keeps its anchor for a second position-area rule', async ({ page }) => {
@@ -73,9 +93,7 @@ test.describe('a target that is already wrapped', () => {
         window as unknown as { runPolyfill: () => Promise<unknown> }
       ).runPolyfill(),
     );
-    expect(Math.abs((await targetBox(page)).bottom - 200)).toBeLessThanOrEqual(
-      1,
-    );
+    await expectTargetEdge(page, 'bottom', 200);
   });
 
   test('keeps its anchor when the polyfill runs again', async ({ page }) => {
@@ -88,7 +106,7 @@ test.describe('a target that is already wrapped', () => {
         ).runPolyfill(),
       );
     }
-    expect(Math.abs((await targetBox(page)).top - 250)).toBeLessThanOrEqual(1);
+    await expectTargetEdge(page, 'top', 250);
   });
 });
 
