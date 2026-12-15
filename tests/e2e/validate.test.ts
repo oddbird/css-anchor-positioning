@@ -633,6 +633,76 @@ test.describe('containing block', () => {
   }
 });
 
+// A popover is in the top layer whenever it renders, so it counts as a
+// top-layer element while it is closed too.
+// https://github.com/oddbird/css-anchor-positioning/issues/322
+// https://github.com/oddbird/css-anchor-positioning/issues/209
+test.describe('top layer order', () => {
+  const cases = [
+    {
+      name: 'a popover target accepts a later absolute anchor',
+      html: `
+        <div id="my-target-positioning" popover></div>
+        <div id="my-anchor-positioning" style="position: absolute"></div>`,
+      valid: true,
+    },
+    {
+      name: 'an open popover target accepts a later absolute anchor',
+      html: `
+        <div id="my-target-positioning" popover></div>
+        <div id="my-anchor-positioning" style="position: absolute"></div>
+        <script>
+          document.getElementById('my-target-positioning').showPopover();
+        </script>`,
+      valid: true,
+    },
+    {
+      name: 'a fixed target does not accept a later absolute anchor',
+      html: `
+        <div id="my-target-positioning" style="position: fixed"></div>
+        <div id="my-anchor-positioning" style="position: absolute"></div>`,
+      valid: false,
+    },
+    {
+      name: 'a fixed target does not accept an anchor in a popover',
+      html: `
+        <div popover>
+          <div id="my-anchor-positioning"></div>
+        </div>
+        <div id="my-target-positioning" style="position: fixed"></div>`,
+      valid: false,
+    },
+    {
+      name: 'a target in a popover does not accept a later absolute anchor in the same popover',
+      html: `
+        <div popover>
+          <div id="my-target-positioning" style="position: absolute"></div>
+          <div id="my-anchor-positioning" style="position: absolute"></div>
+        </div>`,
+      valid: false,
+    },
+    {
+      name: 'a target in a popover accepts an earlier anchor in the same popover',
+      html: `
+        <div popover>
+          <div id="my-anchor-positioning"></div>
+          <div id="my-target-positioning" style="position: absolute"></div>
+        </div>`,
+      valid: true,
+    },
+  ];
+
+  for (const { name, html, valid } of cases) {
+    test(name, async ({ browser }) => {
+      const page = await buildPage(browser);
+      await page.setContent(html, { waitUntil: 'load' });
+      const result = await callValidFunction(page);
+      await page.close();
+      expect(result).toBe(valid);
+    });
+  }
+});
+
 test('top layer - valid - absolutely positioned top-layer anchor with top-layer target - WPT anchor-position-top-layer-003', async ({
   browser,
 }) => {
@@ -857,11 +927,7 @@ test('top layer - valid - fixed positioned non-top-layer anchor with top-layer t
   expect(valid).toBe(true);
 });
 
-// This test is failing due to
-// https://github.com/oddbird/css-anchor-positioning/issues/209. Current
-// validity algorithm relies on DOM order, but we need to use Layout/Box tree
-// order.
-test.skip('top layer - invalid - top-layer anchor with non-top-layer target - WPT anchor-position-top-layer-005', async ({
+test('top layer - invalid - top-layer anchor with non-top-layer target - WPT anchor-position-top-layer-005', async ({
   browser,
 }) => {
   // HTML from WPT: https://github.com/web-platform-tests/wpt/blob/master/css/css-anchor-position/anchor-position-top-layer-005.html
@@ -922,6 +988,9 @@ test.skip('top layer - invalid - top-layer anchor with non-top-layer target - WP
   expect(valid).toBe(false);
 });
 
+// This test fails because the polyfill cannot read the order of the top layer,
+// so it compares two top-layer elements in DOM order.
+// https://github.com/oddbird/css-anchor-positioning/issues/95
 test.skip('top layer - invalid - succeeding top-layer anchor with top-layer target - WPT anchor-position-top-layer-006', async ({
   browser,
 }) => {

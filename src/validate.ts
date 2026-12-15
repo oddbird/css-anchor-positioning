@@ -72,6 +72,35 @@ function isTopLayerElement(el: HTMLElement) {
   return false;
 }
 
+/**
+ * The nearest inclusive ancestor of `el` that is a top-layer element, or `null`
+ * if `el` is not in the top layer.
+ */
+function getTopLayerRoot(el: HTMLElement) {
+  let current: HTMLElement | null = el;
+  while (current) {
+    if (isTopLayerElement(current)) return current;
+    current = current.parentElement;
+  }
+  return null;
+}
+
+/**
+ * Returns -1 if `el` is in a lower top layer than `other`, 1 if it is in a
+ * higher top layer, and 0 if both are in the same top layer.
+ * https://drafts.csswg.org/css-position-4/#in-a-higher-top-layer
+ */
+function compareTopLayers(el: HTMLElement, other: HTMLElement) {
+  const elRoot = getTopLayerRoot(el);
+  const otherRoot = getTopLayerRoot(other);
+  if (elRoot === otherRoot) return 0;
+  if (!elRoot) return -1;
+  if (!otherRoot) return 1;
+  // The polyfill cannot read the order of the top layer, so it uses DOM order.
+  // https://github.com/oddbird/css-anchor-positioning/issues/95
+  return precedes(elRoot, otherRoot) ? -1 : 1;
+}
+
 const CONTAINING_BLOCK_WILL_CHANGE =
   /transform|translate|scale|rotate|perspective|filter/;
 const CONTAINING_BLOCK_CONTAIN = /paint|layout|strict|content/;
@@ -162,10 +191,21 @@ export async function isAcceptableAnchorElement(
     return false;
   }
 
+  // el is laid out strictly before query el. If el is in a lower top layer
+  // than query el, it is. If el is in a higher top layer, it is not. If both
+  // are in the same top layer, the checks below decide.
+  // https://github.com/oddbird/css-anchor-positioning/issues/209
+  const topLayerOrder = compareTopLayers(el, queryEl);
+  if (topLayerOrder > 0) {
+    return false;
+  }
+  const sameTopLayer = topLayerOrder === 0;
+
   // If el has the same containing block as query el,
   // then either el is not absolutely positioned,
   // or el precedes query el in the tree order.
   if (
+    sameTopLayer &&
     elContainingBlock === queryElContainingBlock &&
     !(!isAbsolutelyPositioned(el) || precedes(el, queryEl))
   ) {
@@ -176,7 +216,7 @@ export async function isAcceptableAnchorElement(
   // then the last containing block in el’s containing block chain
   // before reaching query el’s containing block
   // is either not absolutely positioned or precedes query el in the tree order.
-  if (elContainingBlock !== queryElContainingBlock) {
+  if (sameTopLayer && elContainingBlock !== queryElContainingBlock) {
     let currentCB: Element | Window;
     const anchorCBchain: (typeof currentCB)[] = [];
 
