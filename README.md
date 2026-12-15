@@ -333,8 +333,8 @@ These cases are not supported:
   HTML element, such as a `<mi>` inside a `<math>` element. It positions the
   target directly, as with
   [`positionAreaContainingBlock: false`](#positionareacontainingblock).
-- Some browsers, such as Safari 17.4, ignore `top` and `left` on an absolutely
-  positioned MathML child element. The polyfill cannot position these elements
+- Some browsers, such as Safari 17.4 and Firefox 124, ignore `top` and `left` on
+  an absolutely positioned MathML child element. The polyfill cannot position these elements
   in those browsers.
 
 ### Inline styles

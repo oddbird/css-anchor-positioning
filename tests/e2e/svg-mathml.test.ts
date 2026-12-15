@@ -145,8 +145,9 @@ test('positions a fixed outer `<svg>` target against the viewport', async ({
     .poll(async () => {
       const anchor = await getRect(page, '#my-anchor-svg-fixed');
       const target = await getRect(page, '#my-target-svg-fixed');
+      // `+ 0` turns `-0` into `0`, which `toEqual()` treats as different.
       return [target.top - anchor.bottom, target.left - anchor.right].map(
-        Math.round,
+        (value) => Math.round(value) + 0,
       );
     })
     .toEqual([0, 0]);
@@ -183,11 +184,11 @@ test('positions a `<math>` target', async ({ page }) => {
 });
 
 test('positions a MathML `<mi>` target', async ({ page, browserName }) => {
-  // WebKit 17.4 (Playwright 1.43.1) uses the old MathML renderer, which
-  // ignores `top` and `left` on an absolutely positioned MathML child.
+  // WebKit 17.4 and Firefox 124 (Playwright 1.43.1) ignore `top` and `left`
+  // on an absolutely positioned MathML child.
   test.skip(
-    browserName === 'webkit',
-    'WebKit does not position MathML child elements',
+    browserName !== 'chromium',
+    'This browser does not position MathML child elements',
   );
   await applyPolyfill(page);
   const anchor = await getRect(page, '#my-anchor-for-mathml');
@@ -253,11 +254,11 @@ test('positions MathML targets in a `<math>` containing block', async ({
   page,
   browserName,
 }) => {
-  // WebKit 17.4 (Playwright 1.43.1) uses the old MathML renderer, which
-  // ignores `top` and `left` on an absolutely positioned MathML child.
+  // WebKit 17.4 and Firefox 124 (Playwright 1.43.1) ignore `top` and `left`
+  // on an absolutely positioned MathML child.
   test.skip(
-    browserName === 'webkit',
-    'WebKit does not position MathML child elements',
+    browserName !== 'chromium',
+    'This browser does not position MathML child elements',
   );
   await applyPolyfill(page);
   const anchor = await getRect(page, '#my-anchor-mi-cb');
@@ -299,9 +300,11 @@ test('positions a fixed `<svg>` target in an open popover', async ({
 }) => {
   // WebKit 17.4 (Playwright 1.43.1) lets the transformed ancestor contain the
   // open popover, so the popover is not placed relative to the viewport.
+  // Firefox 124 has no Popover API. The demo page's popover polyfill cannot
+  // put the popover in the top layer, so the same happens there.
   test.skip(
-    browserName === 'webkit',
-    'WebKit 17.4 does not place a top-layer popover relative to the viewport',
+    browserName !== 'chromium',
+    'This browser does not place a top-layer popover relative to the viewport',
   );
   await page
     .locator('#my-popover-svg')

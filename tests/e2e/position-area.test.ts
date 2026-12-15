@@ -500,11 +500,11 @@ test('applies `position-area` to a MathML child without a wrapper', async ({
   page,
   browserName,
 }) => {
-  // WebKit 17.4 (Playwright 1.43.1) uses the old MathML renderer, which
-  // ignores `top` and `left` on an absolutely positioned MathML child.
+  // WebKit 17.4 and Firefox 124 (Playwright 1.43.1) ignore `top` and `left`
+  // on an absolutely positioned MathML child.
   test.skip(
-    browserName === 'webkit',
-    'WebKit does not position MathML child elements',
+    browserName !== 'chromium',
+    'This browser does not position MathML child elements',
   );
   await applyPolyfill(page);
   const section = page.locator('#mi-bottom');
