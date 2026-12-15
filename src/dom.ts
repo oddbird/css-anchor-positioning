@@ -36,6 +36,33 @@ export type AnchorScopeValue =
   (typeof AnchorScopeValue)[keyof typeof AnchorScopeValue];
 
 /**
+ * An element that can generate a CSS box, so it can be an anchor or a target.
+ */
+export type BoxElement = HTMLElement | SVGSVGElement | MathMLElement;
+
+/**
+ * Checks whether an element can generate a CSS box. The browser does not expose
+ * boxes, so this approximates the spec: HTML elements, outer `<svg>` elements
+ * and MathML elements generate boxes. Elements inside an `<svg>` do not, and
+ * native implementations also reject elements inside a `<foreignObject>` as
+ * anchors, so any `<svg>` or MathML element with an SVG parent is rejected.
+ * https://drafts.csswg.org/css-anchor-position-1/#anchor-name
+ */
+export function isBoxElement(el: Element): el is BoxElement {
+  if (el instanceof HTMLElement) {
+    return true;
+  }
+  if (el.parentElement instanceof SVGElement) {
+    return false;
+  }
+  return (
+    el instanceof SVGSVGElement ||
+    // `MathMLElement` is not defined in older browsers or in jsdom.
+    (typeof MathMLElement !== 'undefined' && el instanceof MathMLElement)
+  );
+}
+
+/**
  * Gets the computed value of a CSS property for an element or pseudo-element.
  *
  * Note: properties that are not natively supported are read from the custom
@@ -44,13 +71,10 @@ export type AnchorScopeValue =
  * or a universal `initial` reset on older engines), so this mirrors the
  * (non-inherited) behavior of the properties they stand in for.
  */
-export function getCSSPropertyValue(
-  el: HTMLElement | PseudoElement,
-  prop: string,
-) {
+export function getCSSPropertyValue(el: Element | PseudoElement, prop: string) {
   prop = SHIFTED_PROPERTIES[prop] ?? prop;
   const computedStyle =
-    el instanceof HTMLElement ? getComputedStyle(el) : el.computedStyle;
+    'fakePseudoElement' in el ? el.computedStyle : getComputedStyle(el);
   return computedStyle.getPropertyValue(prop).trim();
 }
 
@@ -59,7 +83,7 @@ export function getCSSPropertyValue(
  * value.
  */
 export function hasStyle(
-  element: HTMLElement | PseudoElement,
+  element: Element | PseudoElement,
   cssProperty: string,
   value: string,
 ) {
@@ -156,21 +180,25 @@ export function getElementsBySelector(
   options: { roots: AnchorPositioningRoot[] },
 ) {
   const { elementPart, pseudoElementPart } = selector;
-  const result: (HTMLElement | PseudoElement)[] = [];
+  const result: (BoxElement | PseudoElement)[] = [];
   const isBefore = pseudoElementPart === '::before';
   const isAfter = pseudoElementPart === '::after';
 
   // Currently we only support `::before` and `::after` pseudo-elements.
   if (pseudoElementPart && !(isBefore || isAfter)) return result;
 
-  const elements = querySelectorAllRoots(options.roots, elementPart);
+  // Only elements that generate a box can be anchors.
+  const elements = querySelectorAllRoots(options.roots, elementPart).filter(
+    isBoxElement,
+  );
 
   if (!pseudoElementPart) {
     result.push(...elements);
     return result;
   }
 
-  for (const element of elements) {
+  // `<svg>` and MathML elements do not generate `::before` or `::after`.
+  for (const element of elements.filter((el) => el instanceof HTMLElement)) {
     const { fakePseudoElement, sheet, computedStyle } = createFakePseudoElement(
       element,
       selector,
@@ -226,7 +254,7 @@ export function getElementsBySelector(
  * the element, matching native `anchor-name`.
  */
 export function hasAnchorName(
-  el: PseudoElement | HTMLElement,
+  el: PseudoElement | BoxElement,
   anchorName: string | null,
 ) {
   const computedAnchorName = getCSSPropertyValue(el, 'anchor-name');
@@ -246,7 +274,7 @@ export function hasAnchorName(
  * matching native `anchor-scope`.
  */
 export function hasAnchorScope(
-  el: PseudoElement | HTMLElement,
+  el: PseudoElement | Element,
   anchorName: string,
 ) {
   const computedAnchorScope = getCSSPropertyValue(el, 'anchor-scope');

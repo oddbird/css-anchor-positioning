@@ -12,6 +12,7 @@ import { nanoid } from 'nanoid/non-secure';
 
 import {
   AnchorScopeValue,
+  type BoxElement,
   getCSSPropertyValue,
   type PseudoElement,
   querySelectorAllRoots,
@@ -63,7 +64,7 @@ type AnchorSelectors = Record<string, Selector[]>;
 
 export interface AnchorFunction {
   targetEl?: HTMLElement | null;
-  anchorEl?: HTMLElement | PseudoElement | null;
+  anchorEl?: BoxElement | PseudoElement | null;
   anchorName?: string;
   anchorSide?: AnchorSide;
   anchorSize?: AnchorSize;

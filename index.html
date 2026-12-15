@@ -50,6 +50,7 @@
     <link rel="stylesheet" href="/import-has-import.css" />
     <link rel="stylesheet" href="/invalid-anchor.css" />
     <link rel="stylesheet" href="/anchor-fixed.css" />
+    <link rel="stylesheet" href="/anchor-svg-mathml.css" />
     <!-- Included to test invalid stylesheets -->
     <link rel="stylesheet" href="/fake.css" />
     <style>
@@ -1616,6 +1617,60 @@ CSS inside the anchor-manual.css file:
 /* ./import-is-imported-string.css */
 #imports .anchor {
   color: var(--brand-orange);
+}</code></pre>
+    </section>
+    <section id="svg-anchor" class="demo-item">
+      <h2>
+        <a href="#svg-anchor" aria-hidden="true">🔗</a>
+        SVG anchor
+      </h2>
+      <div style="position: relative" class="demo-elements">
+        <svg
+          id="my-anchor-svg"
+          width="60"
+          height="60"
+          viewBox="0 0 60 60"
+          aria-hidden="true"
+        >
+          <circle id="my-anchor-svg-circle" cx="30" cy="30" r="25" />
+          <rect id="my-target-svg-rect" x="5" y="5" width="10" height="10" />
+        </svg>
+        <div id="my-target-svg" class="target">Target</div>
+        <div id="my-target-svg-inner" class="target">Inner target</div>
+      </div>
+      <p class="note">
+        With polyfill applied: Target is positioned at the bottom right corner
+        of the <code>&lt;svg&gt;</code> anchor. Elements inside an
+        <code>&lt;svg&gt;</code> do not generate a CSS box, so they cannot be
+        anchors or targets: Inner target uses its fallback values and stays at
+        the top right corner, and the orange square does not move.
+      </p>
+      <pre><code class="language-css"
+>#my-anchor-svg {
+  anchor-name: --my-anchor-svg;
+}
+
+#my-anchor-svg-circle {
+  anchor-name: --my-anchor-svg-inner;
+}
+
+#my-target-svg {
+  position: absolute;
+  top: anchor(--my-anchor-svg bottom);
+  left: anchor(--my-anchor-svg right);
+}
+
+#my-target-svg-inner {
+  position: absolute;
+  position-anchor: --my-anchor-svg-inner;
+  top: anchor(bottom, 0);
+  right: anchor(left, 0);
+}
+
+#my-target-svg-rect {
+  position: absolute;
+  top: anchor(--my-anchor-svg bottom);
+  left: anchor(--my-anchor-svg right);
 }</code></pre>
     </section>
     <section id="shadow-dom">

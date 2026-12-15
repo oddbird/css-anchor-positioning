@@ -1,0 +1,66 @@
+import { expect, type Page, test } from '@playwright/test';
+
+test.beforeEach(async ({ page }) => {
+  // Listen for all console logs
+  // eslint-disable-next-line no-console
+  page.on('console', (msg) => console.log(msg.text()));
+  await page.goto('/');
+});
+
+const btnSelector = '#apply-polyfill';
+
+async function applyPolyfill(page: Page) {
+  const btn = page.locator(btnSelector);
+  await btn.click();
+  await expect(btn).toBeDisabled({ timeout: 30 * 1000 });
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
+}
+
+async function getRect(page: Page, sel: string) {
+  return page
+    .locator(sel)
+    .evaluate((node: Element) => node.getBoundingClientRect().toJSON());
+}
+
+test('does not throw when an SVG element matches an anchor', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+
+  await applyPolyfill(page);
+
+  expect(errors).toEqual([]);
+});
+
+test('positions a target against an outer `<svg>` anchor', async ({ page }) => {
+  await applyPolyfill(page);
+  const anchor = await getRect(page, '#my-anchor-svg');
+
+  await expect
+    .poll(async () => {
+      const target = await getRect(page, '#my-target-svg');
+      return [target.top, target.left].map(Math.round);
+    })
+    .toEqual([anchor.bottom, anchor.right].map(Math.round));
+});
+
+test('does not use an element inside an `<svg>` as an anchor', async ({
+  page,
+}) => {
+  await applyPolyfill(page);
+  const target = page.locator('#my-target-svg-inner');
+
+  await expect(target).toHaveCSS('top', '0px');
+  await expect(target).toHaveCSS('right', '0px');
+});
+
+test('does not position an element inside an `<svg>`', async ({ page }) => {
+  const before = await getRect(page, '#my-target-svg-rect');
+
+  await applyPolyfill(page);
+
+  expect(await getRect(page, '#my-target-svg-rect')).toEqual(before);
+});

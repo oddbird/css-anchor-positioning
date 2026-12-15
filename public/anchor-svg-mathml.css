@@ -1,0 +1,28 @@
+#my-anchor-svg {
+  anchor-name: --my-anchor-svg;
+  fill: var(--brand-blue);
+}
+
+#my-anchor-svg-circle {
+  anchor-name: --my-anchor-svg-inner;
+}
+
+#my-target-svg {
+  position: absolute;
+  top: anchor(--my-anchor-svg bottom);
+  left: anchor(--my-anchor-svg right);
+}
+
+#my-target-svg-inner {
+  position: absolute;
+  position-anchor: --my-anchor-svg-inner;
+  top: anchor(bottom, 0);
+  right: anchor(left, 0);
+}
+
+#my-target-svg-rect {
+  position: absolute;
+  top: anchor(--my-anchor-svg bottom);
+  left: anchor(--my-anchor-svg right);
+  fill: var(--brand-orange);
+}

@@ -1,6 +1,10 @@
 import { type Browser, expect, type Page, test } from '@playwright/test';
 
-import { type PseudoElement, type Selector } from '../../src/dom.js';
+import {
+  type BoxElement,
+  type PseudoElement,
+  type Selector,
+} from '../../src/dom.js';
 import {
   isAcceptableAnchorElement,
   validatedForPositioning,
@@ -405,7 +409,7 @@ test('when multiple anchor elements have the same name and are valid, the last i
     async ([anchorSelector, targetSelector]) => {
       interface Data {
         results: {
-          anchor: HTMLElement | PseudoElement | null;
+          anchor: BoxElement | PseudoElement | null;
         };
         anchorWidth: string | undefined;
         anchorText: string | undefined;
@@ -500,7 +504,7 @@ test('target anchor element is first element el in tree order.', async ({
     async ([anchorSelector, targetSelector]) => {
       interface Data {
         results: {
-          anchor: HTMLElement | PseudoElement | null;
+          anchor: BoxElement | PseudoElement | null;
         };
         anchorWidth: string | undefined;
         anchorText: string | undefined;

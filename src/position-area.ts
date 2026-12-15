@@ -40,6 +40,7 @@ import { type List } from 'css-tree/utils';
 import { nanoid } from 'nanoid';
 
 import {
+  type BoxElement,
   getCSSPropertyValue,
   getOffsetParent,
   type PseudoElement,
@@ -536,7 +537,7 @@ export interface PositionAreaTargetData {
   alignments: AxisInfo<'start' | 'end' | 'center'>;
   selectorUUID: string;
   targetUUID: string;
-  anchorEl: HTMLElement | PseudoElement | null;
+  anchorEl: BoxElement | PseudoElement | null;
   // Present only when the target is wrapped (see `positionAreaContainingBlock`).
   wrapperEl?: HTMLElement;
   targetEl: HTMLElement;
@@ -732,7 +733,7 @@ export function markPositionAreaTarget(
 export async function dataForPositionAreaTarget(
   targetEl: HTMLElement,
   positionAreaData: PositionAreaDeclaration,
-  anchorEl: HTMLElement | PseudoElement | null,
+  anchorEl: BoxElement | PseudoElement | null,
   wrap = true,
 ): Promise<PositionAreaTargetData> {
   const targetUUID = `--pa-target-${nanoid(12)}`;
