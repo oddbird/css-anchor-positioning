@@ -312,6 +312,28 @@ following features:
 In addition, JS APIs like `CSSPositionTryRule` or `CSS.supports` will not be
 polyfilled.
 
+### SVG and MathML elements
+
+The polyfill positions elements that generate a CSS box: HTML elements, outer
+`<svg>` elements, and MathML elements. An outer `<svg>` element is an `<svg>`
+whose parent is not an SVG element. These elements can be anchors and targets
+for `anchor()`, `anchor-size()`, and `position-area`.
+
+These cases are not supported:
+
+- Elements inside an `<svg>`, such as `<circle>` or `<g>`, do not generate a CSS
+  box, so they cannot be anchors or targets. This also applies to an `<svg>`
+  inside a `<foreignObject>`, which matches native behavior.
+- The polyfill ignores `::before` and `::after` anchors on `<svg>` and MathML
+  elements, because these elements do not generate those pseudo-elements.
+- The polyfill does not wrap a `position-area` target whose parent is not an
+  HTML element, such as a `<mi>` inside a `<math>` element. It positions the
+  target directly, as with
+  [`positionAreaContainingBlock: false`](#positionareacontainingblock).
+- Some browsers, such as Safari 17.4, ignore `top` and `left` on an absolutely
+  positioned MathML child element. The polyfill cannot position these elements
+  in those browsers.
+
 ### Inline styles
 
 Browsers provide some validation for imperatively setting inline styles.
