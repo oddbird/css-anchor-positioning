@@ -34,6 +34,7 @@ import {
   isMarginProp,
   isSelfAlignmentProp,
   isSizingProp,
+  MARGIN_SHORTHAND_PROPS,
 } from './syntax.js';
 import {
   type DeclarationWithValue,
@@ -189,12 +190,18 @@ type InsetRules = Partial<Record<AcceptedPositionTryProperty, string>>;
 function getExistingInsetRules(el: HTMLElement) {
   const rules: InsetRules = {};
   ACCEPTED_POSITION_TRY_PROPERTIES.forEach((prop) => {
-    // Skip inset shorthands. The cascade step expands them, so the longhands
-    // hold their values. The shorthands come after the longhands in the list,
-    // so a fallback rule would write them later, and they would override the
-    // longhands. See
-    // https://github.com/oddbird/css-anchor-positioning/issues/319.
-    if (INSET_SHORTHAND_PROPS.includes(prop)) return;
+    // Skip inset and margin shorthands. The cascade step expands them, so the
+    // shifted longhands hold their values. The shorthands come after the
+    // longhands in the list, so a fallback rule would write them later, and
+    // they would override the longhands. See
+    // https://github.com/oddbird/css-anchor-positioning/issues/319 and
+    // https://github.com/oddbird/css-anchor-positioning/issues/506.
+    if (
+      INSET_SHORTHAND_PROPS.includes(prop) ||
+      MARGIN_SHORTHAND_PROPS.includes(prop)
+    ) {
+      return;
+    }
     const propVal = getCSSPropertyValue(el, `--${prop}-${INSTANCE_UUID}`);
     if (propVal) {
       rules[prop] = propVal;
@@ -214,6 +221,8 @@ const tryTacticsPropertyMapping: Record<
     'inset-block-end': 'inset-block-start',
     'margin-top': 'margin-bottom',
     'margin-bottom': 'margin-top',
+    'margin-block-start': 'margin-block-end',
+    'margin-block-end': 'margin-block-start',
   },
   'flip-inline': {
     left: 'right',
@@ -222,6 +231,8 @@ const tryTacticsPropertyMapping: Record<
     'inset-inline-end': 'inset-inline-start',
     'margin-left': 'margin-right',
     'margin-right': 'margin-left',
+    'margin-inline-start': 'margin-inline-end',
+    'margin-inline-end': 'margin-inline-start',
   },
   'flip-start': {
     left: 'top',
