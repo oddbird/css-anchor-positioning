@@ -6,6 +6,7 @@ import {
   hasAnchorName,
   hasAnchorScope,
   hasStyle,
+  type PseudoElement,
   type Selector,
 } from './dom.js';
 import { type AnchorPositioningRoot } from './polyfill.js';
@@ -186,6 +187,36 @@ function getScope(
 }
 
 /**
+ * Puts anchor candidates in tree order and removes duplicates. Candidates come
+ * grouped by selector, so one element can appear twice, and a later selector
+ * can match an earlier element. Candidates in different roots keep the order
+ * of their roots, because `compareDocumentPosition` does not give flat tree
+ * order across shadow roots.
+ * https://github.com/oddbird/css-anchor-positioning/issues/322
+ */
+function inTreeOrder(candidates: (HTMLElement | PseudoElement)[]) {
+  const groups = new Map<Node, Map<HTMLElement, HTMLElement | PseudoElement>>();
+  for (const candidate of candidates) {
+    const el =
+      'fakePseudoElement' in candidate
+        ? candidate.fakePseudoElement
+        : candidate;
+    const root = el.getRootNode();
+    let group = groups.get(root);
+    if (!group) {
+      group = new Map();
+      groups.set(root, group);
+    }
+    if (!group.has(el)) group.set(el, candidate);
+  }
+  return [...groups.values()].flatMap((group) =>
+    [...group.entries()]
+      .sort(([a], [b]) => (precedes(a, b) ? -1 : 1))
+      .map(([, candidate]) => candidate),
+  );
+}
+
+/**
  * Given a target element and CSS selector(s) for potential anchor element(s),
  * returns the first element that passes validation,
  * or `null` if no valid anchor element is found
@@ -206,14 +237,16 @@ export async function validatedForPositioning(
     return null;
   }
 
-  const anchorElements = anchorSelectors
-    // Any element that matches a selector that sets the specified `anchor-name`
-    // could be a potential match.
-    .flatMap((sel) => getElementsBySelector(sel, options))
-    // Narrow down the potential match elements to just the ones whose computed
-    // `anchor-name` matches the specified one. This accounts for the
-    // `anchor-name` value that was actually applied by the CSS cascade.
-    .filter((el) => hasAnchorName(el, anchorName));
+  const anchorElements = inTreeOrder(
+    anchorSelectors
+      // Any element that matches a selector that sets the specified
+      // `anchor-name` could be a potential match.
+      .flatMap((sel) => getElementsBySelector(sel, options))
+      // Narrow down the potential match elements to just the ones whose
+      // computed `anchor-name` matches the specified one. This accounts for the
+      // `anchor-name` value that was actually applied by the CSS cascade.
+      .filter((el) => hasAnchorName(el, anchorName)),
+  );
 
   // TODO: handle anchor-scope for pseudo-elements.
   const scopeSelector = scopeSelectors.map((s) => s.selector).join(',') || null;

@@ -541,6 +541,46 @@ test('target anchor element is first element el in tree order.', async ({
   expect(validationResults.anchorWidth).toBe('9px');
 });
 
+test('target anchor element is the last in tree order, not in selector order', async ({
+  browser,
+}) => {
+  // https://github.com/oddbird/css-anchor-positioning/issues/322
+  const page = await buildPage(browser);
+  await page.setContent(
+    `
+      <style>
+        #early, #late, #late-child { anchor-name: --a; }
+        #target { position: absolute; }
+      </style>
+      <div id="early">Early</div>
+      <div id="late">Late <span id="late-child">Late child</span></div>
+      <div id="target"></div>
+  `,
+    { waitUntil: 'load' },
+  );
+
+  const anchorId = await page.evaluate(async () => {
+    const anchor = await validatedForPositioning(
+      document.getElementById('target'),
+      /* anchorName: */ null,
+      // The selector for the last element in tree order comes first, and one
+      // element matches two selectors.
+      [
+        { selector: '#late-child', elementPart: '#late-child' },
+        { selector: '#late', elementPart: '#late' },
+        { selector: 'div', elementPart: 'div' },
+        { selector: '#early', elementPart: '#early' },
+      ],
+      /* scopeSelectors: */ [],
+      { roots: [document] },
+    );
+    return anchor && !('fakePseudoElement' in anchor) ? anchor.id : null;
+  });
+
+  await page.close();
+  expect(anchorId).toBe('late-child');
+});
+
 test('top layer - valid - absolutely positioned top-layer anchor with top-layer target - WPT anchor-position-top-layer-003', async ({
   browser,
 }) => {
