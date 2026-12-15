@@ -449,6 +449,48 @@ describe('polyfill run more than once', () => {
     expect(runs[3]).toEqual(runs[1]);
   });
 
+  it('does not add a generated `<style>` for inline fallbacks each run', async () => {
+    document.head.innerHTML = `
+      <style>@position-try --up { top: auto; bottom: anchor(top); }</style>
+    `;
+    document.body.innerHTML = `
+      <div style="anchor-name: --a; width: 100px">Anchor</div>
+      <div style="position: absolute; position-anchor: --a;
+        top: anchor(bottom); position-try-fallbacks: --up, flip-block">
+        Target
+      </div>
+    `;
+    // The generated `<style>` elements that hold fallback rules
+    const generated = () =>
+      [
+        ...document.head.querySelectorAll('style[data-generated-by-polyfill]'),
+      ].filter((el) => el.textContent?.includes('[data-anchor-polyfill='));
+    // The random part of each fallback id in them
+    const ruleIds = () =>
+      [
+        ...generated()
+          .map((el) => el.textContent)
+          .join('')
+          .matchAll(/-try-([\w-]{12})"\]/g),
+      ].map(([, id]) => id);
+
+    try {
+      await polyfill();
+      const first = ruleIds();
+      expect(first).toHaveLength(2);
+      for (let run = 0; run < 3; run++) {
+        await polyfill();
+        expect(generated()).toHaveLength(1);
+        // Each run replaces the rules with new ids, one for each fallback.
+        const ids = ruleIds();
+        expect(ids).toHaveLength(2);
+        expect(ids.some((id) => first.includes(id))).toBe(false);
+      }
+    } finally {
+      document.head.replaceChildren();
+    }
+  });
+
   it('does not grow stylesheets with `position-try` fallbacks', async () => {
     document.head.innerHTML = `
       <style id="styles">
