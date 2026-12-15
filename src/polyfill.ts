@@ -642,7 +642,7 @@ function getNewestFallbackId(target: HTMLElement, id: string) {
 }
 
 // Record this run's fallback ids as the newest for the target, and move the
-// target's fallback attributes to them, so the fallback that last fit still
+// target's fallback attribute to them, so the fallback that last fit still
 // applies. An id with no newer id stays: its fallback can come from a
 // stylesheet that this run does not read, or it was removed.
 function useNewFallbackIds(target: HTMLElement, fallbacks: TryBlock[]) {
@@ -654,14 +654,26 @@ function useNewFallbackIds(target: HTMLElement, fallbacks: TryBlock[]) {
   for (const { uuid } of fallbacks) {
     ids.set(getFallbackName(uuid), uuid);
   }
-  for (const attr of [
-    'data-anchor-polyfill',
-    'data-anchor-polyfill-last-successful',
-  ]) {
-    const id = target.getAttribute(attr);
-    if (id) {
-      target.setAttribute(attr, getNewestFallbackId(target, id));
-    }
+  const id = target.getAttribute('data-anchor-polyfill');
+  if (id) {
+    target.setAttribute(
+      'data-anchor-polyfill',
+      getNewestFallbackId(target, id),
+    );
+  }
+}
+
+// Whether no side of the target overflows
+function fits(overflow: ReturnType<typeof checkOverflow>) {
+  return Object.values(overflow).every((side) => side <= 0);
+}
+
+// Apply a fallback to the target, or remove it to use the base style
+function setFallbackAttribute(target: HTMLElement, id: string | null) {
+  if (id) {
+    target.setAttribute('data-anchor-polyfill', id);
+  } else {
+    target.removeAttribute('data-anchor-polyfill');
   }
 }
 
@@ -696,49 +708,32 @@ async function applyPositionFallbacks(
           return;
         }
         checking = true;
-        target.removeAttribute('data-anchor-polyfill');
-        const defaultOverflow = checkOverflow(target, offsetParent);
-        // If none of the sides overflow, don't try fallbacks
-        if (Object.values(defaultOverflow).every((side) => side <= 0)) {
-          target.removeAttribute('data-anchor-polyfill-last-successful');
+        // Keep the current position option (the base style or a fallback)
+        // while it fits, as browsers do. Choose again only when it overflows.
+        // See https://drafts.csswg.org/css-anchor-position-1/#fallback-apply.
+        const current = target.getAttribute('data-anchor-polyfill');
+        if (fits(checkOverflow(target, offsetParent))) {
           checking = false;
           return;
         }
-        // Apply the styles from each fallback block (in order), stopping when
-        // we reach one that does not cause the target's margin-box to overflow
-        // its offsetParent (containing block).
-        for (const [index, fallback] of fallbacks.entries()) {
-          const uuid = getNewestFallbackId(target, fallback.uuid);
-          target.setAttribute('data-anchor-polyfill', uuid);
-
-          const overflow = checkOverflow(target, offsetParent);
-
-          // If none of the sides overflow, use this fallback and stop loop.
-          if (Object.values(overflow).every((side) => side <= 0)) {
-            target.setAttribute('data-anchor-polyfill-last-successful', uuid);
-            checking = false;
-            break;
-          }
-          // If it's the last fallback, and none have matched, revert to the
-          // last successful fallback.
-          if (index === fallbacks.length - 1) {
-            const lastSuccessful = target.getAttribute(
-              'data-anchor-polyfill-last-successful',
-            );
-            if (lastSuccessful) {
-              // `useNewFallbackIds` already moved this attribute to the newest
-              // id. Map it again as a safeguard.
-              target.setAttribute(
-                'data-anchor-polyfill',
-                getNewestFallbackId(target, lastSuccessful),
-              );
-            } else {
-              target.removeAttribute('data-anchor-polyfill');
-            }
-            checking = false;
+        // Try the base style, then each fallback in order, and skip the
+        // current option, which overflows. Use the first one that fits.
+        const options = [
+          null,
+          ...fallbacks.map(({ uuid }) => getNewestFallbackId(target, uuid)),
+        ];
+        let chosen = current;
+        for (const option of options) {
+          if (option === current) continue;
+          setFallbackAttribute(target, option);
+          if (fits(checkOverflow(target, offsetParent))) {
+            chosen = option;
             break;
           }
         }
+        // If no option fits, keep the current one.
+        setFallbackAttribute(target, chosen);
+        checking = false;
       },
       { animationFrame: useAnimationFrame, layoutShift: false },
     );
