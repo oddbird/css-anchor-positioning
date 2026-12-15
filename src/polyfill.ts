@@ -344,6 +344,20 @@ export const resolveAxisInsetValues = (
   }
 };
 
+// Wrap a loop's update so that the promise of its first call goes in `runs`.
+// `autoUpdate` makes that first call when it starts.
+function trackFirstRun(update: () => Promise<void>, runs: Promise<void>[]) {
+  let first = true;
+  return () => {
+    const run = update();
+    if (first) {
+      first = false;
+      runs.push(run);
+    }
+    return run;
+  };
+}
+
 async function applyAnchorPositions(
   declarations: AnchorFunctionDeclaration,
   useAnimationFrame = false,
@@ -351,6 +365,8 @@ async function applyAnchorPositions(
   onLoop?: (target: HTMLElement, cleanup: () => void) => void,
 ) {
   const root = document.documentElement;
+  // The first update of each loop
+  const firstRuns: Promise<void>[] = [];
 
   for (const [property, anchorValues] of Object.entries(declarations) as [
     InsetProperty | SizingProperty | 'position-area',
@@ -386,7 +402,7 @@ async function applyAnchorPositions(
           autoUpdate(
             anchor,
             floating,
-            async () => {
+            trackFirstRun(async () => {
               // Check which `position-area` declaration would win based on the
               // cascade, and apply an attribute on the wrapper (or the target,
               // when there is no wrapper). This activates the generated CSS
@@ -494,14 +510,14 @@ async function applyAnchorPositions(
                 `${anchorValue.targetUUID}-bottom`,
                 bottomInset || null,
               );
-            },
+            }, firstRuns),
             { animationFrame: useAnimationFrame },
           );
         } else {
           const cleanup = autoUpdate(
             anchor,
             target,
-            async () => {
+            trackFirstRun(async () => {
               const rects = await platform.getElementRects({
                 reference: anchor,
                 floating: target,
@@ -516,7 +532,7 @@ async function applyAnchorPositions(
                 fallback: anchorValue.fallbackValue,
               });
               root.style.setProperty(anchorValue.uuid, resolved);
-            },
+            }, firstRuns),
             { animationFrame: useAnimationFrame },
           );
           onLoop?.(target, cleanup);
@@ -533,6 +549,9 @@ async function applyAnchorPositions(
       }
     }
   }
+  // Wait until every loop sets its first values, so that the fallback loops,
+  // which start next, do not measure the target with stale values.
+  await Promise.allSettled(firstRuns);
 }
 
 // How far the target's margin-box overflows each edge of its containing block.
@@ -711,11 +730,12 @@ async function applyPositionFallbacks(
         // Keep the current position option (the base style or a fallback)
         // while it fits, as browsers do. Choose again only when it overflows.
         // See https://drafts.csswg.org/css-anchor-position-1/#fallback-apply.
-        const current = target.getAttribute('data-anchor-polyfill');
         if (fits(checkOverflow(target, offsetParent))) {
           checking = false;
           return;
         }
+        const attr = target.getAttribute('data-anchor-polyfill');
+        const current = attr && getNewestFallbackId(target, attr);
         // Try the base style, then each fallback in order, and skip the
         // current option, which overflows. Use the first one that fits.
         const options = [

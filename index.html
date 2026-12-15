@@ -840,9 +840,9 @@
             target with the bottom, left edge of its anchor.
           </li>
           <li>
-            When every position overflows, revert to the last successful
-            fallback position if there is one, otherwise revert to the initial
-            base styles.
+            Keep the current position while it fits. When it overflows, use the
+            first position that fits, starting with the base styles. If none
+            fits, keep the current position.
           </li>
         </ol>
         <p>
@@ -922,9 +922,9 @@
             of its anchor, and set the height and width of the target to 100px.
           </li>
           <li>
-            When every position overflows, revert to the last successful
-            fallback position if there is one, otherwise revert to the initial
-            base styles.
+            Keep the current position while it fits. When it overflows, use the
+            first position that fits, starting with the base styles. If none
+            fits, keep the current position.
           </li>
         </ol>
       </div>
@@ -1025,9 +1025,9 @@
             with the bottom, right edge of the anchor.
           </li>
           <li>
-            When every position overflows, revert to the last successful
-            fallback position if there is one, otherwise revert to the initial
-            base styles.
+            Keep the current position while it fits. When it overflows, use the
+            first position that fits, starting with the base styles. If none
+            fits, keep the current position.
           </li>
         </ol>
       </div>
