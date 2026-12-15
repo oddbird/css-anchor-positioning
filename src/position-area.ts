@@ -78,7 +78,7 @@ export const POSITION_AREA_TARGET_ATTRIBUTE = 'data-anchor-position-area';
 
 const WRAPPER_TARGET_ATTRIBUTE_PRELUDE = 'data-pa-wrapper-for-';
 const TARGET_ATTRIBUTE_PRELUDE = 'data-pa-target-for-';
-const WRAPPER_ELEMENT = 'POLYFILL-POSITION-AREA';
+export const WRAPPER_ELEMENT = 'POLYFILL-POSITION-AREA';
 
 // The `positionAreaContainingBlock` option. `true` always wraps the target,
 // `false` never does, and `'auto'` wraps only targets that have styles which

@@ -10,6 +10,7 @@ import {
   type Selector,
 } from './dom.js';
 import { type AnchorPositioningRoot } from './polyfill.js';
+import { WRAPPER_ELEMENT } from './position-area.js';
 
 // Given a target element's containing block (CB) and an anchor element,
 // determines if the anchor element is a descendant of the target CB.
@@ -180,11 +181,6 @@ function isContainingBlockForAll(css: CSSStyleDeclaration) {
   );
 }
 
-// The element that the polyfill wraps around a `position-area` target. It is
-// not part of the native box tree, so it is never a containing block.
-// See `src/position-area.ts`.
-const POSITION_AREA_WRAPPER = 'POLYFILL-POSITION-AREA';
-
 /**
  * https://drafts.csswg.org/css-display-4/#containing-block
  *
@@ -209,7 +205,8 @@ async function getContainingBlock(element: HTMLElement) {
     // An element with `display: contents` makes no box, so it is never a
     // containing block.
     if (
-      currentParent.tagName !== POSITION_AREA_WRAPPER &&
+      // The polyfill's `position-area` wrapper is not in the native box tree.
+      currentParent.tagName !== WRAPPER_ELEMENT &&
       css.display !== 'contents' &&
       ((position === 'absolute' && css.position !== 'static') ||
         isContainingBlockForAll(css))
