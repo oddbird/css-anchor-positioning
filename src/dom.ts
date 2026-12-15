@@ -284,7 +284,48 @@ export function hasAnchorScope(
   );
 }
 
-const CONTAINING_BLOCK_PROPERTIES = [
+// Copied from PR #512 (`src/validate.ts`), which uses the same rules to
+// validate anchors. Whichever of the two PRs merges second keeps one copy here.
+// https://github.com/oddbird/css-anchor-positioning/pull/512
+
+let topLayerPseudoClasses: string | undefined;
+
+/**
+ * The top-layer pseudo-classes that this browser supports, as one selector
+ * list. Older browsers throw on pseudo-classes they do not support.
+ */
+function getTopLayerPseudoClasses() {
+  topLayerPseudoClasses ??= [':modal', ':fullscreen']
+    .filter((pseudoClass) => {
+      try {
+        document.documentElement.matches(pseudoClass);
+        return true;
+      } catch {
+        return false;
+      }
+    })
+    .join(',');
+  return topLayerPseudoClasses;
+}
+
+/**
+ * Whether `el` is an element in the top layer when it renders. A popover
+ * renders only while it is open, and then it is in the top layer. A dialog is
+ * in the top layer only while it is modal, so it counts by its current state.
+ * A browser without popover support (and without a popover polyfill) renders a
+ * `popover` element in the normal flow, so there it does not count.
+ * https://drafts.csswg.org/css-position-4/#top-layer
+ */
+export function isTopLayerElement(el: HTMLElement) {
+  if (el.hasAttribute('popover') && 'showPopover' in HTMLElement.prototype) {
+    return true;
+  }
+  const pseudoClasses = getTopLayerPseudoClasses();
+  return Boolean(pseudoClasses && el.matches(pseudoClasses));
+}
+
+// `will-change` values that make a containing block for all descendants.
+const CONTAINING_BLOCK_WILL_CHANGE = new Set([
   'transform',
   'translate',
   'scale',
@@ -292,23 +333,38 @@ const CONTAINING_BLOCK_PROPERTIES = [
   'perspective',
   'filter',
   'backdrop-filter',
-];
+  'contain',
+  'offset-path',
+]);
+const CONTAINING_BLOCK_CONTAIN = /paint|layout|strict|content/;
 
 /**
- * Checks whether an element is a containing block for its fixed and absolutely
- * positioned descendants because of a property other than `position`.
- * https://developer.mozilla.org/en-US/docs/Web/CSS/Containing_block#identifying_the_containing_block
+ * Whether an element with the computed style `css` is the containing block
+ * for all its absolutely positioned descendants, including fixed ones,
+ * whatever its `position` value. Transforms and containment do not apply to
+ * inline boxes.
+ * https://drafts.csswg.org/css-position-3/#fixed-cb
  */
-function isContainingBlockForFixed(el: Element) {
-  const style = getComputedStyle(el);
+export function isContainingBlockForAll(css: CSSStyleDeclaration) {
+  const isSet = (value: string | undefined) =>
+    Boolean(value && value !== 'none');
+  const isInline = css.display === 'inline';
   return (
-    CONTAINING_BLOCK_PROPERTIES.some(
-      (prop) => !['', 'none'].includes(style.getPropertyValue(prop)),
-    ) ||
-    /\b(?:transform|translate|scale|rotate|perspective|filter)\b/.test(
-      style.willChange,
-    ) ||
-    /\b(?:paint|layout|strict|content)\b/.test(style.contain)
+    (!isInline &&
+      (isSet(css.transform) ||
+        isSet(css.translate) ||
+        isSet(css.scale) ||
+        isSet(css.rotate) ||
+        isSet(css.perspective) ||
+        css.transformStyle === 'preserve-3d' ||
+        CONTAINING_BLOCK_CONTAIN.test(css.contain))) ||
+    isSet(css.filter) ||
+    isSet(css.backdropFilter) ||
+    isSet(css.offsetPath) ||
+    css.willChange
+      .split(',')
+      .some((value) => CONTAINING_BLOCK_WILL_CHANGE.has(value.trim())) ||
+    ['auto', 'hidden'].includes(css.contentVisibility)
   );
 }
 
@@ -328,9 +384,12 @@ function getFlatTreeParent(el: Element) {
  * Gets the offset parent (the containing block) of an element, as Floating
  * UI's `platform.getOffsetParent()` does. For an element that is not an
  * `HTMLElement`, Floating UI returns the nearest positioned ancestor. That
- * ignores `position: fixed` and ancestors that are containing blocks because
- * of `transform`, `filter` or `contain`, so for `<svg>` and MathML elements we
- * walk the ancestors here.
+ * ignores `position: fixed`, the top layer, and ancestors that are
+ * containing blocks because of `transform`, `filter` or `contain`, so for
+ * `<svg>` and MathML elements we walk the ancestors here. This uses the
+ * spec's rules, not Floating UI's `isContainingBlock()`, which also ignores
+ * `filter` in WebKit. Thus in an older Safari, an HTML target and an `<svg>`
+ * target under the same `filter` ancestor can be measured differently.
  */
 export function getBoxOffsetParent(el: Element): Element | Window {
   if (el instanceof HTMLElement) {
@@ -343,11 +402,17 @@ export function getBoxOffsetParent(el: Element): Element | Window {
   const isFixed = getCSSPropertyValue(el, 'position') === 'fixed';
   let ancestor = getFlatTreeParent(el);
   while (ancestor && ancestor !== el.ownerDocument.documentElement) {
+    const css = getComputedStyle(ancestor);
+    // An element with `display: contents` generates no box.
     if (
-      (!isFixed && !hasStyle(ancestor, 'position', 'static')) ||
-      isContainingBlockForFixed(ancestor)
+      css.display !== 'contents' &&
+      ((!isFixed && css.position !== 'static') || isContainingBlockForAll(css))
     ) {
       return ancestor;
+    }
+    // Ancestors of a top-layer element do not affect its descendants.
+    if (ancestor instanceof HTMLElement && isTopLayerElement(ancestor)) {
+      return window;
     }
     ancestor = getFlatTreeParent(ancestor);
   }

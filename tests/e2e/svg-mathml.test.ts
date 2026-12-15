@@ -275,3 +275,47 @@ test('positions MathML targets in a `<math>` containing block', async ({
     })
     .toBeLessThanOrEqual(1);
 });
+
+test('ignores a `transform` on an inline ancestor of an `<svg>` target', async ({
+  page,
+}) => {
+  await applyPolyfill(page);
+  const anchor = await getRect(page, '#my-anchor-svg-inline-cb');
+
+  await expect
+    .poll(async () => {
+      const target = await getRect(page, '#my-target-svg-inline-cb');
+      return Math.max(
+        Math.abs(target.top - anchor.bottom),
+        Math.abs(target.left - anchor.right),
+      );
+    })
+    .toBeLessThanOrEqual(1);
+});
+
+test('positions a fixed `<svg>` target in an open popover', async ({
+  page,
+  browserName,
+}) => {
+  // WebKit 17.4 (Playwright 1.43.1) lets the transformed ancestor contain the
+  // open popover, so the popover is not placed relative to the viewport.
+  test.skip(
+    browserName === 'webkit',
+    'WebKit 17.4 does not place a top-layer popover relative to the viewport',
+  );
+  await page
+    .locator('#my-popover-svg')
+    .evaluate((el: HTMLElement) => el.showPopover());
+  await applyPolyfill(page);
+  const anchor = await getRect(page, '#my-anchor-svg-popover');
+
+  await expect
+    .poll(async () => {
+      const target = await getRect(page, '#my-target-svg-popover');
+      return Math.max(
+        Math.abs(target.top - anchor.bottom),
+        Math.abs(target.left - anchor.right),
+      );
+    })
+    .toBeLessThanOrEqual(1);
+});

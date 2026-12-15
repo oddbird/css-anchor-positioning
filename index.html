@@ -1770,6 +1770,34 @@ CSS inside the anchor-manual.css file:
         </svg>
       </div>
       <div style="position: relative" class="demo-elements">
+        <div id="my-anchor-svg-inline-cb" class="anchor">Anchor</div>
+        <span class="transformed-inline"
+          >Text
+          <svg
+            id="my-target-svg-inline-cb"
+            width="40"
+            height="40"
+            viewBox="0 0 40 40"
+            aria-hidden="true"
+          >
+            <circle cx="20" cy="20" r="20" /></svg
+        ></span>
+      </div>
+      <div class="demo-elements transformed">
+        <div id="my-popover-svg" popover="manual">
+          <div id="my-anchor-svg-popover" class="anchor">Anchor</div>
+          <svg
+            id="my-target-svg-popover"
+            width="40"
+            height="40"
+            viewBox="0 0 40 40"
+            aria-hidden="true"
+          >
+            <circle cx="20" cy="20" r="20" />
+          </svg>
+        </div>
+      </div>
+      <div style="position: relative" class="demo-elements">
         <div id="my-anchor-svg-fixed" class="anchor">Anchor</div>
         <svg
           id="my-target-svg-fixed"
@@ -1788,6 +1816,13 @@ CSS inside the anchor-manual.css file:
         left corner. In the second box, the orange circle has
         <code>position: fixed</code>, so the viewport is its containing block.
         It stays at the bottom right corner of the Anchor when the page scrolls.
+        In the third box, the <code>&lt;svg&gt;</code> sits in a
+        <code>&lt;span&gt;</code> with a <code>transform</code>. Browsers ignore
+        transforms on inline boxes, so the box is still the containing block. In
+        the fourth box, the Anchor and the pink circle are in a popover, and the
+        circle has <code>position: fixed</code>. When the popover is open, it is
+        in the top layer, so the ancestor with a <code>transform</code> does not
+        affect the circle.
       </p>
       <pre><code class="language-css"
 >.transformed {

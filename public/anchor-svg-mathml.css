@@ -157,3 +157,41 @@
   right: anchor(left);
   color: var(--brand-pink);
 }
+
+#svg-containing-block .transformed-inline {
+  transform: translateX(0);
+}
+
+#my-anchor-svg-inline-cb {
+  anchor-name: --my-anchor-svg-inline-cb;
+}
+
+#my-target-svg-inline-cb {
+  position: absolute;
+  position-anchor: --my-anchor-svg-inline-cb;
+  top: anchor(bottom);
+  left: anchor(right);
+  fill: var(--brand-orange);
+}
+
+#my-anchor-svg-popover {
+  anchor-name: --my-anchor-svg-popover;
+}
+
+#my-popover-svg {
+  inset: auto;
+  top: 0;
+  left: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+#my-target-svg-popover {
+  position: fixed;
+  position-anchor: --my-anchor-svg-popover;
+  top: anchor(bottom);
+  left: anchor(right);
+  fill: var(--brand-pink);
+}
