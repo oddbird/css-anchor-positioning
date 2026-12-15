@@ -261,3 +261,133 @@ describe('expandInsetShorthands', () => {
     },
   );
 });
+
+// https://github.com/oddbird/css-anchor-positioning/issues/506
+describe('margin shorthands', () => {
+  const shifted = (property: string) => SHIFTED_PROPERTIES[property];
+
+  it.each([
+    [
+      'margin:1px',
+      [
+        ['margin-top', '1px'],
+        ['margin-right', '1px'],
+        ['margin-bottom', '1px'],
+        ['margin-left', '1px'],
+      ],
+    ],
+    [
+      'margin:1px 2px',
+      [
+        ['margin-top', '1px'],
+        ['margin-right', '2px'],
+        ['margin-bottom', '1px'],
+        ['margin-left', '2px'],
+      ],
+    ],
+    [
+      'margin:1px 2px 3px',
+      [
+        ['margin-top', '1px'],
+        ['margin-right', '2px'],
+        ['margin-bottom', '3px'],
+        ['margin-left', '2px'],
+      ],
+    ],
+    [
+      'margin:1px auto 3px anchor-size(width)',
+      [
+        ['margin-top', '1px'],
+        ['margin-right', 'auto'],
+        ['margin-bottom', '3px'],
+        ['margin-left', 'anchor-size(width)'],
+      ],
+    ],
+    [
+      'margin-block:1px',
+      [
+        ['margin-block-start', '1px'],
+        ['margin-block-end', '1px'],
+      ],
+    ],
+    [
+      'margin-block:1px 2px',
+      [
+        ['margin-block-start', '1px'],
+        ['margin-block-end', '2px'],
+      ],
+    ],
+    [
+      'margin-inline:1px',
+      [
+        ['margin-inline-start', '1px'],
+        ['margin-inline-end', '1px'],
+      ],
+    ],
+    [
+      'margin-inline:calc(1px + 2%) 2px',
+      [
+        ['margin-inline-start', 'calc(1px + 2%)'],
+        ['margin-inline-end', '2px'],
+      ],
+    ],
+  ])('shifts the longhands of %s', (shorthand, longhands) => {
+    const css = cascadeCSSForTest(`#t{${shorthand}}`);
+    longhands.forEach(([property, value]) => {
+      expect(css).toContain(`${shifted(property)}:${value}`);
+    });
+  });
+
+  it.each([
+    ['margin:'],
+    ['margin:1px 2px 3px 4px 5px'],
+    ['margin-block:'],
+    ['margin-block:1px 2px 3px'],
+    ['margin-inline:1px 2px 3px'],
+  ])('does not shift longhands with invalid list lengths: %s', (shorthand) => {
+    const css = cascadeCSSForTest(`#t{${shorthand}}`);
+    expect(css).not.toMatch(
+      /--margin-(top|right|bottom|left|(block|inline)-(start|end))-/,
+    );
+  });
+
+  it('does not add native longhands', () => {
+    // A `var()` with several values would make each native longhand invalid.
+    const css = cascadeCSSForTest('#t{margin:var(--m);margin-block:var(--b)}');
+    expect(css).toMatch(/^#t\{margin:var\(--m\);margin-block:var\(--b\);--/);
+    expect(css).not.toMatch(/(^|[;{])margin-(top|right|bottom|left|block-)/);
+  });
+
+  it('keeps the shifted shorthand', () => {
+    const css = cascadeCSSForTest('#t{margin:1px}');
+    expect(css).toContain(`${shifted('margin')}:1px`);
+  });
+
+  it('keeps an author longhand after the shorthand in effect', () => {
+    const css = cascadeCSSForTest('#t{margin:1px;margin-top:2px}');
+    expect(css).toContain(`${shifted('margin-top')}:1px`);
+    expect(css.indexOf(`${shifted('margin-top')}:1px`)).toBeLessThan(
+      css.indexOf(`${shifted('margin-top')}:2px`),
+    );
+  });
+
+  it('keeps a shorthand after an author longhand in effect', () => {
+    const css = cascadeCSSForTest('#t{margin-top:2px;margin:1px}');
+    expect(css.indexOf(`${shifted('margin-top')}:2px`)).toBeLessThan(
+      css.indexOf(`${shifted('margin-top')}:1px`),
+    );
+  });
+
+  it('keeps `!important`', () => {
+    const css = cascadeCSSForTest('#t{margin-block:1px!important}');
+    expect(css).toContain(`${shifted('margin-block-start')}:1px!important`);
+    expect(css).toContain(`${shifted('margin-block-end')}:1px!important`);
+  });
+
+  it('gives the same result when run again', () => {
+    const firstRun = cascadeCSSForTest(
+      '#t{margin:1px 2px!important;margin-inline:3px 4px;margin-top:5px}',
+    );
+    expect(cascadeCSSForTest(firstRun)).toBe(firstRun);
+  });
+});

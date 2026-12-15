@@ -46,6 +46,14 @@ export const MARGIN_PROPS = [
 
 export type MarginProperty = (typeof MARGIN_PROPS)[number];
 
+// Margin shorthands. The cascade step shifts their longhands into custom
+// properties, but does not expand them into native longhands.
+export const MARGIN_SHORTHAND_PROPS: readonly string[] = [
+  'margin-block',
+  'margin-inline',
+  'margin',
+];
+
 export function isMarginProp(property: string): property is MarginProperty {
   return MARGIN_PROPS.includes(property as MarginProperty);
 }
