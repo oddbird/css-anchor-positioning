@@ -53,6 +53,7 @@ import {
   getRootStyleContainer,
   getSelectors,
   isAnchorFunction,
+  isShadowRoot,
   type StyleData,
 } from './utils.js';
 import { validatedForPositioning } from './validate.js';
@@ -328,7 +329,7 @@ async function getAnchorEl(
   const targetRoot = targetEl?.getRootNode();
   if (
     anchorNameFromOwnTree &&
-    (targetRoot instanceof Document || targetRoot instanceof ShadowRoot) &&
+    (targetRoot instanceof Document || isShadowRoot(targetRoot)) &&
     !roots.includes(targetRoot)
   ) {
     roots = [...roots, targetRoot];

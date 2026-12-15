@@ -1,3 +1,4 @@
+import { SHIFTED_PROPERTIES } from '../../src/cascade.js';
 import {
   getAxis,
   getAxisProperty,
@@ -411,5 +412,40 @@ describe('polyfill with `position-try-fallbacks`', () => {
     expect(generated).toContain('-flip-block-try-');
     expect(generated).toContain('[data-anchor-polyfill="--up-try-');
     expect(generated).not.toContain('anchor(');
+  });
+});
+
+describe('polyfill without a global `ShadowRoot`', () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  it('does not throw for a target inside a shadow root', async () => {
+    // A target in a shadow root with an inline `position-anchor` reaches the
+    // tree-root check in `getAnchorEl()`, past its `instanceof Document` half.
+    const host = document.createElement('div');
+    document.body.append(host);
+    const shadowRoot = host.attachShadow({ mode: 'open' });
+    shadowRoot.innerHTML = `
+      <style>.target { position: absolute; top: anchor(bottom); }</style>
+      <div style="anchor-name: --a">Anchor</div>
+      <div
+        class="target"
+        style="position-anchor: --a; ${SHIFTED_PROPERTIES['position-anchor']}: --a"
+      >
+        Target
+      </div>
+    `;
+    const descriptor = Object.getOwnPropertyDescriptor(
+      globalThis,
+      'ShadowRoot',
+    )!;
+    try {
+      Reflect.deleteProperty(globalThis, 'ShadowRoot');
+
+      await expect(polyfill({ roots: [shadowRoot] })).resolves.toBeDefined();
+    } finally {
+      Object.defineProperty(globalThis, 'ShadowRoot', descriptor);
+    }
   });
 });
