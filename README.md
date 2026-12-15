@@ -241,6 +241,12 @@ following features:
   - a `position-area` as a `try-tactic`
   - Fallback does not support percentage anchor-side values, nor anchor
     functions that are passed through custom properties.
+  - A `try-tactic` does not flip an inset or margin shorthand whose value is a
+    custom property with more than one value. An example is `margin: var(--m)`
+    with `--m: 10px 0`.
+  - A target can have both logical and physical margins (or insets). In a
+    `try-tactic` fallback, the physical properties then win. The author's order
+    does not change this.
 - Polyfill allows anchoring in scroll more permissively than the spec allows,
   for instance without a default `position-anchor`.
 - `anchor-scope` property on pseudo-elements
