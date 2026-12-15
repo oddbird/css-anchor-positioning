@@ -70,6 +70,19 @@ export const SHORTHAND_LONGHANDS: Readonly<Record<string, readonly string[]>> =
     'margin-inline': ['margin-inline-start', 'margin-inline-end'],
   };
 
+// For each margin longhand, the number of longhands of its shorthand, and its
+// position among them.
+export const MARGIN_LONGHAND_POSITIONS: Readonly<
+  Partial<Record<string, { count: number; index: number }>>
+> = Object.fromEntries(
+  MARGIN_SHORTHAND_PROPS.flatMap((shorthand) =>
+    SHORTHAND_LONGHANDS[shorthand].map((longhand, index, longhands) => [
+      longhand,
+      { count: longhands.length, index },
+    ]),
+  ),
+);
+
 /**
  * Get the value of each longhand from the values of a shorthand with
  * `longhandCount` longhands. A shorthand with four longhands takes 1 to 4

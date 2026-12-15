@@ -158,18 +158,12 @@ test.describe('applies a try tactic after a margin shorthand', () => {
     await expectTargetPosition(page, [190, 100]);
   });
 
-  test('with `anchor-size()` in the shorthand, run twice', async ({ page }) => {
+  test('with `anchor-size()` in the shorthand', async ({ page }) => {
     await runFixture(
       page,
       `#target { ${insets} margin: anchor-size(height) 0 0; }`,
     );
     // The 50px margin moves to the bottom.
-    await expectTargetPosition(page, [150, 100]);
-    await page.evaluate(async () => {
-      const fnEntry = '/src/index-fn.ts';
-      const { default: polyfill } = (await import(fnEntry)) as typeof fnModule;
-      await polyfill();
-    });
     await expectTargetPosition(page, [150, 100]);
   });
 

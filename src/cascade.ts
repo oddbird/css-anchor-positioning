@@ -241,15 +241,19 @@ function expandInsetShorthands(
   return { updated: true };
 }
 
+// Functions that the browser replaces with a value that can hold several
+// components.
+const SUBSTITUTION_FUNCTIONS = ['var', 'env', 'attr'];
+
 /**
- * Whether a value contains a `var()` function.
+ * Whether a value contains a substitution function, such as `var()`.
  */
-function hasVarFunction(value: CssNode) {
+function hasSubstitutionFunction(value: CssNode) {
   let found = false;
   walk(value, {
     visit: 'Function',
     enter(node) {
-      if (node.name.toLowerCase() === 'var') {
+      if (SUBSTITUTION_FUNCTIONS.includes(node.name.toLowerCase())) {
         found = true;
       }
     },
@@ -268,8 +272,8 @@ function hasVarFunction(value: CssNode) {
  * longhands, through the shifted custom properties. See
  * https://github.com/oddbird/css-anchor-positioning/issues/506.
  *
- * If the shorthand contains a `var()`, its values cannot be counted before the
- * `var()` is substituted, so each shifted longhand gets the whole shorthand
+ * If the shorthand contains a `var()` (or another substitution function), its
+ * values cannot be counted before the `var()` is substituted, so each shifted longhand gets the whole shorthand
  * value. The fallback algorithm then picks the longhand's value from the
  * computed value. See `getExistingInsetRules`.
  *
@@ -284,9 +288,9 @@ function shiftMarginShorthandLonghands(node: CssNode, block?: Block) {
     !block ||
     !MARGIN_SHORTHAND_PROPS.includes(node.property)
   ) {
-    return;
+    return { updated: false };
   }
-  const declarations = hasVarFunction(node.value)
+  const declarations = hasSubstitutionFunction(node.value)
     ? SHORTHAND_LONGHANDS[node.property].map((property) => ({
         ...node,
         property,
@@ -298,6 +302,7 @@ function shiftMarginShorthandLonghands(node: CssNode, block?: Block) {
       property: SHIFTED_PROPERTIES[declaration.property],
     });
   }
+  return { updated: declarations.length > 0 };
 }
 
 const SHIFTED_PROPERTY_NAMES = new Set(Object.values(SHIFTED_PROPERTIES));
@@ -347,9 +352,11 @@ export function cascadeCSS(
           ? expandInsetShorthands(node, item, list)
           : { updated: false };
         const { updated } = shiftUnsupportedProperties(node, block);
-        // Margin shorthands are shifted too, so `updated` covers this.
-        shiftMarginShorthandLonghands(node, block);
-        if (updated || shorthandUpdated) {
+        const { updated: marginUpdated } = shiftMarginShorthandLonghands(
+          node,
+          block,
+        );
+        if (updated || shorthandUpdated || marginUpdated) {
           changed = true;
         }
       },

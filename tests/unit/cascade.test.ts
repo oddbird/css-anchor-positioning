@@ -365,6 +365,7 @@ describe('margin shorthands', () => {
     ['margin:var(--m)', 'var(--m)', 4],
     ['margin-block:var(--b)', 'var(--b)', 2],
     ['margin-inline:calc(var(--i) * 2)', 'calc(var(--i)*2)', 2],
+    ['margin:env(--e) 0', 'env(--e)0', 4],
   ])(
     'gives each shifted longhand the whole value of %s',
     (shorthand, value, count) => {

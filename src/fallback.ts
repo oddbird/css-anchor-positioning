@@ -35,8 +35,8 @@ import {
   isMarginProp,
   isSelfAlignmentProp,
   isSizingProp,
+  MARGIN_LONGHAND_POSITIONS,
   MARGIN_SHORTHAND_PROPS,
-  SHORTHAND_LONGHANDS,
 } from './syntax.js';
 import {
   type DeclarationWithValue,
@@ -192,8 +192,8 @@ type InsetRules = Partial<Record<AcceptedPositionTryProperty, string>>;
 function getExistingInsetRules(el: HTMLElement) {
   const rules: InsetRules = {};
   ACCEPTED_POSITION_TRY_PROPERTIES.forEach((prop) => {
-    // Skip inset and margin shorthands. The cascade step expands them, so the
-    // shifted longhands hold their values. The shorthands come after the
+    // Skip inset and margin shorthands. The cascade step expands or shifts
+    // their longhands, so the shifted longhands hold their values. The shorthands come after the
     // longhands in the list, so a fallback rule would write them later, and
     // they would override the longhands. See
     // https://github.com/oddbird/css-anchor-positioning/issues/319 and
@@ -215,19 +215,6 @@ function getExistingInsetRules(el: HTMLElement) {
   return rules;
 }
 
-// For each margin longhand, the number of longhands of its shorthand, and its
-// position among them.
-const MARGIN_LONGHAND_POSITIONS: Partial<
-  Record<string, { count: number; index: number }>
-> = Object.fromEntries(
-  MARGIN_SHORTHAND_PROPS.flatMap((shorthand) =>
-    SHORTHAND_LONGHANDS[shorthand].map((longhand, index, longhands) => [
-      longhand,
-      { count: longhands.length, index },
-    ]),
-  ),
-);
-
 /**
  * Get the value of a margin longhand from the computed value of its shifted
  * custom property. A margin shorthand that contains a `var()` gives each of its
@@ -236,6 +223,12 @@ const MARGIN_LONGHAND_POSITIONS: Partial<
  * value, so a value with more than one component is a shorthand value, and the
  * longhand's own value is picked from it. Returns an empty string if the
  * shorthand value has the wrong number of components.
+ *
+ * A longhand that the author wrote with a `var()` that holds several values
+ * (e.g. `margin-top: var(--m)` with `--m: 10px 20px`) is invalid, and the
+ * browser ignores it. The shifted value cannot tell it apart from a shorthand
+ * value, so a value is picked from it too. This only differs from native
+ * behavior for invalid CSS.
  */
 function getMarginLonghandValue(prop: string, value: string) {
   const position = MARGIN_LONGHAND_POSITIONS[prop];
