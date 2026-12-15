@@ -1,4 +1,4 @@
-import type { Block, CssNode } from 'css-tree';
+import type { Block, CssNode, ListItem } from 'css-tree';
 import { List } from 'css-tree/utils';
 import walk from 'css-tree/walker';
 
@@ -153,31 +153,30 @@ function shiftUnsupportedProperties(node: CssNode, block?: Block) {
 
 /**
  * Expand inset-* shorthand properties into their longhand equivalents.
+ *
+ * The longhands are inserted directly after the shorthand, so that a longhand
+ * the author wrote after the shorthand still overrides it. If the longhands
+ * already follow the shorthand (e.g. from an earlier run of the polyfill),
+ * nothing is inserted, so repeated runs do not add another copy each time.
  */
-function expandInsetShorthands(node: CssNode, block?: Block) {
+function expandInsetShorthands(
+  node: CssNode,
+  item: ListItem<CssNode> | undefined,
+  list: List<CssNode> | undefined,
+) {
   const INSET_SHORTHANDS = ['inset', 'inset-block', 'inset-inline'];
   if (
     !isDeclaration(node) ||
-    !block ||
+    !item ||
+    !list ||
     !INSET_SHORTHANDS.includes(node.property)
   ) {
     return { updated: false };
   }
 
-  const appendProperty = (property: string, value?: CssNode) => {
-    if (!value) return;
-    block.children.appendData({
-      ...node,
-      property,
-      value: {
-        type: 'Value',
-        children: new List<CssNode>().fromArray([value]),
-      },
-    });
-  };
-
+  const values = node.value.children.toArray();
+  let longhands: [string, CssNode | undefined][];
   if (node.property === 'inset') {
-    const values = node.value.children.toArray();
     // `inset` shorthand expands to top, right, bottom, left
     // See https://drafts.csswg.org/css-position/#inset-shorthands
     const [top, right, bottom, left] = (() => {
@@ -194,13 +193,14 @@ function expandInsetShorthands(node: CssNode, block?: Block) {
           return [];
       }
     })();
-    appendProperty('top', top);
-    appendProperty('right', right);
-    appendProperty('bottom', bottom);
-    appendProperty('left', left);
-  } else if (node.property === 'inset-block') {
-    const values = node.value.children.toArray();
-    const [blockStart, blockEnd] = (() => {
+    longhands = [
+      ['top', top],
+      ['right', right],
+      ['bottom', bottom],
+      ['left', left],
+    ];
+  } else {
+    const [start, end] = (() => {
       switch (values.length) {
         case 1:
           return [values[0], values[0]];
@@ -210,25 +210,82 @@ function expandInsetShorthands(node: CssNode, block?: Block) {
           return [];
       }
     })();
-    appendProperty('inset-block-start', blockStart);
-    appendProperty('inset-block-end', blockEnd);
-  } else if (node.property === 'inset-inline') {
-    const values = node.value.children.toArray();
-    const [inlineStart, inlineEnd] = (() => {
-      switch (values.length) {
-        case 1:
-          return [values[0], values[0]];
-        case 2:
-          return [values[0], values[1]];
-        default:
-          return [];
-      }
-    })();
-    appendProperty('inset-inline-start', inlineStart);
-    appendProperty('inset-inline-end', inlineEnd);
+    longhands = [
+      [`${node.property}-start`, start],
+      [`${node.property}-end`, end],
+    ];
+  }
+  const declarations = longhands.flatMap(([property, value]) =>
+    value ? [{ property, value }] : [],
+  );
+  if (!declarations.length) {
+    return { updated: false };
   }
 
+  let next = item.next;
+  let alreadyExpanded = true;
+  for (const { property } of declarations) {
+    const existing = next?.data;
+    if (
+      !next ||
+      !existing ||
+      !isDeclaration(existing) ||
+      existing.property !== property ||
+      existing.important !== node.important
+    ) {
+      alreadyExpanded = false;
+      break;
+    }
+    next = next.next;
+  }
+  if (alreadyExpanded) {
+    return { updated: false };
+  }
+
+  // `insertData` needs an item to insert before, so if the shorthand is the
+  // last declaration, append the longhands instead.
+  const before = item.next;
+  for (const { property, value } of declarations) {
+    const declaration: CssNode = {
+      ...node,
+      property,
+      value: {
+        type: 'Value',
+        children: new List<CssNode>().fromArray([value]),
+      },
+    };
+    if (before) {
+      list.insertData(declaration, before);
+    } else {
+      list.appendData(declaration);
+    }
+  }
   return { updated: true };
+}
+
+const SHIFTED_PROPERTY_NAMES = new Set(Object.values(SHIFTED_PROPERTIES));
+
+/**
+ * Remove the shifted custom property declarations that an earlier run of the
+ * polyfill added, so they can be generated again from the author's
+ * declarations without adding another copy each time. This matters for inline
+ * styles, which are read back from the `style` attribute that an earlier run
+ * wrote. Only the polyfill writes these properties: their names contain
+ * `INSTANCE_UUID`. This must be a separate walk before the main one, because
+ * the main walk appends new shifted properties that must not be removed.
+ */
+function removeShiftedProperties(ast: CssNode) {
+  let removed = false;
+  walk(ast, {
+    visit: 'Declaration',
+    enter(node, item, list) {
+      if (SHIFTED_PROPERTY_NAMES.has(node.property) && item && list) {
+        list.remove(item);
+        removed = true;
+      }
+    },
+  });
+  return removed;
 }
 
 /**
@@ -243,16 +300,15 @@ export function cascadeCSS(
   registerShiftedProperties(roots);
 
   for (const styleObj of styleData) {
-    let changed = false;
     const ast = getAST(styleObj.css, true);
+    let changed = removeShiftedProperties(ast);
     walk(ast, {
       visit: 'Declaration',
-      enter(node) {
+      enter(node, item, list) {
         const block = this.rule?.block;
-        const { updated: shorthandUpdated } = expandInsetShorthands(
-          node,
-          block,
-        );
+        const { updated: shorthandUpdated } = block
+          ? expandInsetShorthands(node, item, list)
+          : { updated: false };
         const { updated } = shiftUnsupportedProperties(node, block);
         if (updated || shorthandUpdated) {
           changed = true;

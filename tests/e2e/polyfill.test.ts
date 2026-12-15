@@ -1,5 +1,8 @@
 import { expect, type Page, test } from '@playwright/test';
 
+// Type-only: the entry is imported dynamically at runtime from a path the dev
+// server resolves (see below), which would otherwise be typed `any`.
+import type * as fnModule from '../../src/index-fn.js';
 import { expectWithinOne } from './utils.js';
 
 test.beforeEach(async ({ page }) => {
@@ -514,4 +517,96 @@ test('emulates non-inheritance of shifted properties without `CSS.registerProper
 
   expect(containerHeight).toBe('400px');
   expect(targetHeight).toBe('');
+});
+
+test('keeps logical `anchor()` insets after an `inset` shorthand', async ({
+  page,
+}) => {
+  // https://github.com/oddbird/css-anchor-positioning/issues/456
+  await page.evaluate(async () => {
+    // See the comment on the same import in the test below.
+    const fnEntry = '/src/index-fn.ts';
+    const { default: polyfill } = (await import(fnEntry)) as typeof fnModule;
+
+    document
+      .querySelectorAll('link[rel=stylesheet], style')
+      .forEach((el) => el.remove());
+    document.body.innerHTML = `
+      <div id="wrap"><div id="band"></div><div id="panel"></div></div>
+    `;
+    const style = document.createElement('style');
+    style.textContent = `
+      #wrap { position: relative; width: 700px; padding: 0 100px; }
+      #band { height: 50px; anchor-name: --band; }
+      #panel {
+        position: absolute;
+        height: 20px;
+        inset: auto;
+        inset-block-start: anchor(--band end);
+        inset-inline-start: anchor(--band start);
+        inset-inline-end: anchor(--band end);
+      }
+    `;
+    document.head.append(style);
+    await polyfill();
+  });
+
+  // The panel spans the band, just below it.
+  const getEdges = () =>
+    page.evaluate(() => {
+      const band = document.getElementById('band')!.getBoundingClientRect();
+      const panel = document.getElementById('panel')!.getBoundingClientRect();
+      return [
+        panel.left - band.left,
+        panel.right - band.right,
+        panel.top - band.bottom,
+      ].map((diff) => Math.round(diff));
+    });
+  await expect.poll(getEdges).toEqual([0, 0, 0]);
+});
+
+test('does not grow inline styles when run more than once', async ({
+  page,
+}) => {
+  // A browser rewrites the `style` attribute when the polyfill sets a style
+  // property, which jsdom does not do, so this is checked in a real browser.
+  const styles = await page.evaluate(async () => {
+    // Resolved by the Vite dev server at runtime; the indirection keeps `tsc`
+    // and the import linter from trying to resolve it statically. The cast
+    // restores the type checking that a non-literal `import()` gives up.
+    const fnEntry = '/src/index-fn.ts';
+    const { default: polyfill } = (await import(fnEntry)) as typeof fnModule;
+
+    document.body.innerHTML = `
+      <div style="anchor-name: --repeat; width: 100px">Anchor</div>
+      <div id="inset-target"
+           style="position: absolute; position-anchor: --repeat;
+                  inset: anchor(bottom) auto auto anchor(left)">
+        Target
+      </div>
+      <div id="area-target"
+           style="position: absolute; position-anchor: --repeat;
+                  position-area: bottom">
+        Target
+      </div>
+    `;
+    const runs: string[][] = [];
+    for (let run = 0; run < 4; run++) {
+      await polyfill();
+      runs.push(
+        ['inset-target', 'area-target'].map((id) =>
+          document
+            .getElementById(id)!
+            .getAttribute('style')!
+            // Each run gives these new random ids.
+            .replace(/--anchor-[\w-]+/g, '--anchor-ID')
+            .replace(/--pa-declaration-[\w-]+/g, '--pa-declaration-ID'),
+        ),
+      );
+    }
+    return runs;
+  });
+
+  expect(styles[2]).toEqual(styles[1]);
+  expect(styles[3]).toEqual(styles[1]);
 });
