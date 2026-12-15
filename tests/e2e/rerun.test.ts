@@ -163,6 +163,7 @@ test('does not add fallback listeners when the polyfill runs twice', async ({
     (window as unknown as { scrollListeners: typeof live }).scrollListeners =
       live;
   });
+  // Load the page again, so the init script runs before the page's scripts.
   await page.goto('/');
 
   const countListeners = () =>
@@ -232,6 +233,24 @@ test('keeps fallbacks from another stylesheet after an `elements` run', async ({
     'data-anchor-polyfill',
     /^--good-try-/,
   );
+  await expectTargetTop(page, 70);
+
+  // The loops from the first run still follow the anchor.
+  await moveAnchor(page, '40px');
+  await expectTargetTop(page, 90);
+});
+
+test('applies a try tactic that two rules give the same selector', async ({
+  page,
+}) => {
+  // Both rules give the target the same fallback name.
+  const rule = `.t {
+    height: 100px; bottom: anchor(top); left: anchor(left);
+    position-try-fallbacks: flip-block;
+  }`;
+  await setFallbackFixture(page, `${rule} @media (min-width: 1px) { ${rule} }`);
+  await runPolyfill(page);
+
   await expectTargetTop(page, 70);
 });
 

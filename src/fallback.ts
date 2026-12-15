@@ -586,7 +586,10 @@ export function parsePositionFallbacks(styleData: StyleData[]) {
   // and add in block contents (scoped to unique data-attrs)
   for (const styleObj of styleData) {
     let changed = false;
-    const fallbacksAdded = new Set();
+    // The fallback names that have a generated rule in this stylesheet. A name
+    // that comes up again, for example in an `@media` rule, keeps its fallback,
+    // so that every id has a rule.
+    const fallbacksAdded = new Set<string>();
     const ast = getAST(styleObj.css);
     walk(ast, {
       visit: 'Declaration',
@@ -619,10 +622,9 @@ export function parsePositionFallbacks(styleData: StyleData[]) {
             } else if (tryObject.type === 'try-tactic') {
               // get existing styles and adjust based on the specified tactic
               name = `${selector}-${tryObject.tactics.join('-')}`;
-              const tacticAppliedRules = applyTryTacticsToSelector(
-                selector,
-                tryObject.tactics,
-              );
+              const tacticAppliedRules =
+                !fallbacksAdded.has(name) &&
+                applyTryTacticsToSelector(selector, tryObject.tactics);
               if (tacticAppliedRules) {
                 // add new item to fallbacks store
                 fallbacks[name] = {
@@ -634,10 +636,9 @@ export function parsePositionFallbacks(styleData: StyleData[]) {
               // get `@position-try` block styles and adjust based on the tactic
               name = `${selector}-${tryObject.atRule}-${tryObject.tactics.join('-')}`;
               const declarations = fallbacks[tryObject.atRule];
-              const tacticAppliedRules = applyTryTacticsToAtRule(
-                declarations,
-                tryObject.tactics,
-              );
+              const tacticAppliedRules =
+                !fallbacksAdded.has(name) &&
+                applyTryTacticsToAtRule(declarations, tryObject.tactics);
               if (tacticAppliedRules) {
                 // add new item to fallbacks store
                 fallbacks[name] = {

@@ -484,3 +484,33 @@ describe('getFallbackName', () => {
     expect(getFallbackName(fallback.uuid)).toBe('--a-try-b');
   });
 });
+
+describe('parsePositionFallbacks with a repeated fallback name', () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  it.each(['flip-block', '--a flip-block'])(
+    'gives `%s` one id with a generated rule',
+    (fallback) => {
+      document.body.innerHTML = '<div class="t"></div>';
+      const rule = `.t { bottom: 0; position-try-fallbacks: ${fallback}; }`;
+      const styleData: StyleData[] = [
+        {
+          css: `
+            @position-try --a { top: 0; }
+            ${rule}
+            @media (min-width: 1px) { ${rule} }
+          `,
+        },
+      ];
+      const { validPositions } = parsePositionFallbacks(styleData);
+      const ids = new Set(
+        validPositions['.t'].fallbacks!.map((fallback) => fallback.uuid),
+      );
+      expect(ids.size).toBe(1);
+      const [id] = ids;
+      expect(styleData[0].css).toContain(`[data-anchor-polyfill="${id}"]`);
+    },
+  );
+});

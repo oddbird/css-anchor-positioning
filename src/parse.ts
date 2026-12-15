@@ -386,25 +386,27 @@ export async function parseCSS(
       // Parse `anchor()` function. Skip `@position-try` blocks: each run copies
       // them into generated rules, so they must keep `anchor()`. See
       // https://github.com/oddbird/css-anchor-positioning/issues/496.
-      const inPositionTry = this.atrule && isPositionTryAtRule(this.atrule);
-      const {
-        prop,
-        data,
-        changed: updated,
-      } = inPositionTry
-        ? { prop: undefined, data: undefined, changed: false }
-        : getAnchorFunctionData(node, this.declaration);
-      if (prop && data && selectors.length) {
-        // This will override earlier declarations
-        // with the same exact rule selector
-        // *and* the same exact declaration property:
-        // (e.g. multiple `top: anchor(...)` declarations
-        // for the same `.foo {...}` selector)
-        for (const { selector } of selectors) {
-          anchorFunctions[selector] = {
-            ...anchorFunctions[selector],
-            [prop]: [...(anchorFunctions[selector]?.[prop] ?? []), data],
-          };
+      if (!(this.atrule && isPositionTryAtRule(this.atrule))) {
+        const {
+          prop,
+          data,
+          changed: updated,
+        } = getAnchorFunctionData(node, this.declaration);
+        if (prop && data && selectors.length) {
+          // This will override earlier declarations
+          // with the same exact rule selector
+          // *and* the same exact declaration property:
+          // (e.g. multiple `top: anchor(...)` declarations
+          // for the same `.foo {...}` selector)
+          for (const { selector } of selectors) {
+            anchorFunctions[selector] = {
+              ...anchorFunctions[selector],
+              [prop]: [...(anchorFunctions[selector]?.[prop] ?? []), data],
+            };
+          }
+        }
+        if (updated) {
+          changed = true;
         }
       }
 
@@ -425,7 +427,7 @@ export async function parseCSS(
           }
         }
       }
-      if (updated || positionAreaDeclaration) {
+      if (positionAreaDeclaration) {
         changed = true;
       }
     });

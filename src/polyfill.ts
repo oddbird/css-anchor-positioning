@@ -599,15 +599,9 @@ function checkOverflow(target: HTMLElement, offsetParent: HTMLElement) {
 // stops only the older loops that have its keys, so an `elements` run keeps
 // the loops of other stylesheets. Those loops can still run, so every loop
 // sets the newest id of each fallback, not its own run's id.
-interface FallbackRun {
-  // The order in which runs start positioning. When runs overlap, the highest
-  // keeps its loops.
-  seq: number;
-  // Every fallback of each target in this run
-  fallbacks: Map<HTMLElement, TryBlock[]>;
-  // The loop key of each generated fallback rule, by its selector
-  fallbackRuleKeys: Map<string, string>;
-}
+//
+// Runs are numbered in the order they start positioning. When runs overlap,
+// the run with the highest number keeps its loops.
 let lastFallbackRunSeq = 0;
 // The newest id of each fallback for each target, by fallback name
 const newestFallbackIds = new WeakMap<HTMLElement, Map<string, string>>();
@@ -617,11 +611,12 @@ const fallbackLoops = new WeakMap<
 >();
 
 // Keep a new loop, and stop older loops with the same key. Call this right after
-// the loop starts, with no `await` in between.
+// the loop starts, with no `await` in between, so that no other run can keep a
+// loop with this key first.
 function keepFallbackLoop(
   target: HTMLElement,
   key: string,
-  run: FallbackRun,
+  seq: number,
   cleanup: () => void,
 ) {
   let loops = fallbackLoops.get(target);
@@ -630,14 +625,14 @@ function keepFallbackLoop(
     fallbackLoops.set(target, loops);
   }
   const kept = loops.get(key);
-  if (kept && kept.seq > run.seq) {
+  if (kept && kept.seq > seq) {
     // A newer run holds this key, so stop the new loop.
     cleanup();
-  } else if (kept?.seq === run.seq) {
+  } else if (kept?.seq === seq) {
     kept.cleanups.push(cleanup);
   } else {
     kept?.cleanups.forEach((fn) => fn());
-    loops.set(key, { seq: run.seq, cleanups: [cleanup] });
+    loops.set(key, { seq, cleanups: [cleanup] });
   }
 }
 
@@ -673,7 +668,7 @@ function useNewFallbackIds(target: HTMLElement, fallbacks: TryBlock[]) {
 async function applyPositionFallbacks(
   targetSel: string,
   fallbacks: TryBlock[],
-  run: FallbackRun,
+  seq: number,
   useAnimationFrame = false,
 ) {
   if (!fallbacks.length) {
@@ -731,6 +726,8 @@ async function applyPositionFallbacks(
               'data-anchor-polyfill-last-successful',
             );
             if (lastSuccessful) {
+              // `useNewFallbackIds` already moved this attribute to the newest
+              // id. Map it again as a safeguard.
               target.setAttribute(
                 'data-anchor-polyfill',
                 getNewestFallbackId(target, lastSuccessful),
@@ -745,20 +742,20 @@ async function applyPositionFallbacks(
       },
       { animationFrame: useAnimationFrame, layoutShift: false },
     );
-    keepFallbackLoop(target, `selector:${targetSel}`, run, cleanup);
+    keepFallbackLoop(target, `selector:${targetSel}`, seq, cleanup);
   }
 }
 
 async function position(rules: AnchorPositions, useAnimationFrame = false) {
-  const run: FallbackRun = {
-    seq: ++lastFallbackRunSeq,
-    fallbacks: new Map(),
-    fallbackRuleKeys: new Map(),
-  };
+  const seq = ++lastFallbackRunSeq;
+  // Every fallback of each target in this run
+  const targetFallbacks = new Map<HTMLElement, TryBlock[]>();
+  // The loop key of each generated fallback rule, by its selector
+  const fallbackRuleKeys = new Map<string, string>();
   for (const [targetSel, pos] of Object.entries(rules)) {
     if (!pos.fallbacks?.length) continue;
     for (const fallback of pos.fallbacks) {
-      run.fallbackRuleKeys.set(
+      fallbackRuleKeys.set(
         getFallbackSelector(fallback.uuid),
         `rule:${getFallbackName(fallback.uuid)}`,
       );
@@ -766,27 +763,27 @@ async function position(rules: AnchorPositions, useAnimationFrame = false) {
     const targets: NodeListOf<HTMLElement> =
       document.querySelectorAll(targetSel);
     for (const target of targets) {
-      run.fallbacks.set(target, [
-        ...(run.fallbacks.get(target) ?? []),
+      targetFallbacks.set(target, [
+        ...(targetFallbacks.get(target) ?? []),
         ...pos.fallbacks,
       ]);
     }
   }
   // Before any `await`, so the newest run writes the ids last.
-  for (const [target, fallbacks] of run.fallbacks) {
+  for (const [target, fallbacks] of targetFallbacks) {
     useNewFallbackIds(target, fallbacks);
   }
 
   for (const [targetSel, pos] of Object.entries(rules)) {
     // Handle `anchor()` and `anchor-size()` functions and `position-area`
     // properties..
-    const fallbackRuleKey = run.fallbackRuleKeys.get(targetSel);
+    const fallbackRuleKey = fallbackRuleKeys.get(targetSel);
     await applyAnchorPositions(
       pos.declarations ?? {},
       useAnimationFrame,
       fallbackRuleKey
         ? (target, cleanup) =>
-            keepFallbackLoop(target, fallbackRuleKey, run, cleanup)
+            keepFallbackLoop(target, fallbackRuleKey, seq, cleanup)
         : undefined,
     );
   }
@@ -796,7 +793,7 @@ async function position(rules: AnchorPositions, useAnimationFrame = false) {
     await applyPositionFallbacks(
       targetSel,
       position.fallbacks ?? [],
-      run,
+      seq,
       useAnimationFrame,
     );
   }
