@@ -85,6 +85,24 @@ test.describe('applies a try tactic after an `inset` shorthand', () => {
     await expectTargetPosition(page, [200, 100]);
   });
 
+  test('in the same rule', async ({ page }) => {
+    // The case from the issue. It also needs the longhands from the expanded
+    // shorthand to come before the author's longhands. See
+    // https://github.com/oddbird/css-anchor-positioning/issues/456.
+    await runFixture(
+      page,
+      `
+        #target {
+          inset: auto;
+          top: anchor(bottom);
+          left: anchor(right);
+          position-try-fallbacks: flip-block;
+        }
+      `,
+    );
+    await expectTargetPosition(page, [200, 100]);
+  });
+
   test('with `anchor()` in the shorthand', async ({ page }) => {
     await runFixture(
       page,
