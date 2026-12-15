@@ -861,6 +861,10 @@ export async function parseCSS(
         (positionAreaContainingBlock === 'auto'
           ? hasContainingBlockDependentDeclaration(targetEl)
           : positionAreaContainingBlock);
+      // In the default mode (`true`), the rewritten author rule does not set
+      // the target's insets, because the wrapper takes them. A target that
+      // cannot be wrapped needs them in its generated rule instead.
+      const applyInsets = !canWrap && positionAreaContainingBlock === true;
       // For every position-area declaration with this selector, create a new
       // UUID, and make sure the target has a wrapper (or is marked with a
       // matching attribute, when the wrapper is not needed).
@@ -887,7 +891,7 @@ export async function parseCSS(
               activeStyles(
                 targetData.targetUUID,
                 positionData.selectorUUID,
-                !canWrap && positionAreaContainingBlock === true,
+                applyInsets,
               ),
           );
         }

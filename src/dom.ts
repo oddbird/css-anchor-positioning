@@ -43,9 +43,10 @@ export type BoxElement = HTMLElement | SVGSVGElement | MathMLElement;
 /**
  * Checks whether an element can generate a CSS box. The browser does not expose
  * boxes, so this approximates the spec: HTML elements, outer `<svg>` elements
- * and MathML elements generate boxes. Elements inside an `<svg>` do not, and
- * native implementations also reject elements inside a `<foreignObject>` as
- * anchors, so any `<svg>` or MathML element with an SVG parent is rejected.
+ * and MathML elements generate boxes. Elements inside an `<svg>` do not, so an
+ * `<svg>` or MathML element with an SVG parent (such as a `<foreignObject>`) is
+ * rejected. Chrome also rejects an HTML element inside a `<foreignObject>` as
+ * an anchor, but this function accepts every HTML element.
  * https://drafts.csswg.org/css-anchor-position-1/#anchor-name
  */
 export function isBoxElement(el: Element): el is BoxElement {

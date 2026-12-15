@@ -317,13 +317,16 @@ polyfilled.
 The polyfill positions elements that generate a CSS box: HTML elements, outer
 `<svg>` elements, and MathML elements. An outer `<svg>` element is an `<svg>`
 whose parent is not an SVG element. These elements can be anchors and targets
-for `anchor()`, `anchor-size()`, and `position-area`.
+for `anchor()`, `anchor-size()`, `position-area`, and
+`position-try-fallbacks`.
 
 These cases are not supported:
 
 - Elements inside an `<svg>`, such as `<circle>` or `<g>`, do not generate a CSS
   box, so they cannot be anchors or targets. This also applies to an `<svg>`
   inside a `<foreignObject>`, which matches native behavior.
+- The polyfill accepts an HTML element inside a `<foreignObject>` as an anchor.
+  Chrome does not.
 - The polyfill ignores `::before` and `::after` anchors on `<svg>` and MathML
   elements, because these elements do not generate those pseudo-elements.
 - The polyfill does not wrap a `position-area` target whose parent is not an
