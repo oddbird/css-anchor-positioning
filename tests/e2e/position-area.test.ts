@@ -28,7 +28,9 @@ async function applyPolyfill(page: Page) {
 
 // https://github.com/oddbird/css-anchor-positioning/pull/512
 test.describe('a target that is already wrapped', () => {
-  const html = (extraCSS: string) => `
+  // Without a doctype, the page is in quirks mode, where Firefox gives the
+  // `<html>` element no height on a page with only positioned content.
+  const html = (extraCSS: string) => `<!doctype html>
     <style>
       body { margin: 0; }
       #anchor {
@@ -60,7 +62,7 @@ test.describe('a target that is already wrapped', () => {
   // On failure, the message shows the boxes, to help find the cause.
   async function expectTargetEdge(
     page: Page,
-    edge: 'top' | 'bottom' | 'left',
+    edge: 'top' | 'bottom',
     expected: number,
   ) {
     await expect(async () => {
@@ -86,16 +88,14 @@ test.describe('a target that is already wrapped', () => {
   }
 
   test('keeps its anchor for a second position-area rule', async ({ page }) => {
-    // `right` does not depend on the size of the offset parent. In Firefox,
-    // that parent is the `<body>`, which has no height on this page.
-    await page.setContent(html('.target.alt { position-area: right; }'));
+    await page.setContent(html('.target.alt { position-area: top; }'));
     await page.waitForFunction(() => 'runPolyfill' in window);
     await page.evaluate(() =>
       (
         window as unknown as { runPolyfill: () => Promise<unknown> }
       ).runPolyfill(),
     );
-    await expectTargetEdge(page, 'left', 250);
+    await expectTargetEdge(page, 'bottom', 200);
   });
 
   test('keeps its anchor when the polyfill runs again', async ({ page }) => {
