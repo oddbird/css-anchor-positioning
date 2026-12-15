@@ -519,6 +519,52 @@ test('emulates non-inheritance of shifted properties without `CSS.registerProper
   expect(targetHeight).toBe('');
 });
 
+test('keeps logical `anchor()` insets after an `inset` shorthand', async ({
+  page,
+}) => {
+  // https://github.com/oddbird/css-anchor-positioning/issues/456
+  await page.evaluate(async () => {
+    // See the comment on the same import in the test below.
+    const fnEntry = '/src/index-fn.ts';
+    const { default: polyfill } = (await import(fnEntry)) as typeof fnModule;
+
+    document
+      .querySelectorAll('link[rel=stylesheet], style')
+      .forEach((el) => el.remove());
+    document.body.innerHTML = `
+      <div id="wrap"><div id="band"></div><div id="panel"></div></div>
+    `;
+    const style = document.createElement('style');
+    style.textContent = `
+      #wrap { position: relative; width: 700px; padding: 0 100px; }
+      #band { height: 50px; anchor-name: --band; }
+      #panel {
+        position: absolute;
+        height: 20px;
+        inset: auto;
+        inset-block-start: anchor(--band end);
+        inset-inline-start: anchor(--band start);
+        inset-inline-end: anchor(--band end);
+      }
+    `;
+    document.head.append(style);
+    await polyfill();
+  });
+
+  // The panel spans the band, just below it.
+  const getEdges = () =>
+    page.evaluate(() => {
+      const band = document.getElementById('band')!.getBoundingClientRect();
+      const panel = document.getElementById('panel')!.getBoundingClientRect();
+      return [
+        panel.left - band.left,
+        panel.right - band.right,
+        panel.top - band.bottom,
+      ].map((diff) => Math.round(diff));
+    });
+  await expect.poll(getEdges).toEqual([0, 0, 0]);
+});
+
 test('does not grow inline styles when run more than once', async ({
   page,
 }) => {

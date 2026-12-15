@@ -128,6 +128,22 @@ describe('cascadeCSS on its own output', () => {
     expect(cascadeCSSForTest(css)).toBe(css);
   });
 
+  it('keeps an author logical longhand after the shorthand in effect', () => {
+    // https://github.com/oddbird/css-anchor-positioning/issues/456
+    const css = cascadeCSSForTest(
+      '#t{inset:auto;inset-inline-start:anchor(--a start)}',
+    );
+    // The expanded `left:auto` and `right:auto` come before the author's
+    // `inset-inline-start`, so the author's value still wins.
+    expect(css.indexOf('left:auto')).toBeLessThan(
+      css.indexOf('inset-inline-start:anchor(--a start)'),
+    );
+    expect(css.indexOf('right:auto')).toBeLessThan(
+      css.indexOf('inset-inline-start:anchor(--a start)'),
+    );
+    expect(cascadeCSSForTest(css)).toBe(css);
+  });
+
   it('gives the same result when run again with `inset-block` and `inset-inline`', () => {
     const firstRun = cascadeCSSForTest(
       '#t{inset-block:1px 2px;inset-inline:anchor(--a left)}',
