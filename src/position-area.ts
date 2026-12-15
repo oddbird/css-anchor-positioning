@@ -809,9 +809,22 @@ export function activeWrapperStyles(targetUUID: string, selectorUUID: string) {
   `.replaceAll('\n', '');
 }
 
-export function activeTargetStyles(targetUUID: string, selectorUUID: string) {
-  const insets = PA_INSET_SIDES.map(
-    (side) => `${paValueProperties.get(side)}: var(${targetUUID}-${side});`,
+/**
+ * Styles for a target that is positioned without a wrapper. With
+ * `applyInsets`, the insets are also set here, for a target that the
+ * `positionAreaContainingBlock: true` mode cannot wrap: in that mode the
+ * rewritten `position-area` rule only maps the alignment properties.
+ */
+export function activeTargetStyles(
+  targetUUID: string,
+  selectorUUID: string,
+  applyInsets = false,
+) {
+  const insets = PA_INSET_SIDES.map((side) =>
+    [
+      `${paValueProperties.get(side)}: var(${targetUUID}-${side});`,
+      applyInsets ? `${side}: var(${targetUUID}-${side});` : '',
+    ].join(''),
   ).join('\n      ');
   return `
     [${POSITION_AREA_TARGET_ATTRIBUTE}="${selectorUUID}"][${TARGET_ATTRIBUTE_PRELUDE}${targetUUID}] {

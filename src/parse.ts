@@ -844,10 +844,17 @@ export async function parseCSS(
       // Resolve whether this target needs the wrapper. In `'auto'` mode, wrap
       // only targets with containing-block-dependent styles; otherwise the
       // option value is used directly.
+      // The wrapper is an HTML element, so it can only replace the target in
+      // an HTML parent (or a shadow root). In other parents, such as a
+      // `<math>` element, the target is positioned without a wrapper.
+      const parent = targetEl.parentNode;
+      const canWrap =
+        !(parent instanceof Element) || parent instanceof HTMLElement;
       const needsWrapper =
-        positionAreaContainingBlock === 'auto'
+        canWrap &&
+        (positionAreaContainingBlock === 'auto'
           ? hasContainingBlockDependentDeclaration(targetEl)
-          : positionAreaContainingBlock;
+          : positionAreaContainingBlock);
       // For every position-area declaration with this selector, create a new
       // UUID, and make sure the target has a wrapper (or is marked with a
       // matching attribute, when the wrapper is not needed).
@@ -871,7 +878,11 @@ export async function parseCSS(
           positionAreaStyles.set(
             container,
             (positionAreaStyles.get(container) ?? '') +
-              activeStyles(targetData.targetUUID, positionData.selectorUUID),
+              activeStyles(
+                targetData.targetUUID,
+                positionData.selectorUUID,
+                !canWrap && positionAreaContainingBlock === true,
+              ),
           );
         }
         // Populate new data for each anchor/target combo
