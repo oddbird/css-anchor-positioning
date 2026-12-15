@@ -146,8 +146,16 @@
   fill: var(--brand-orange);
 }
 
-.target.math-bottom,
-.target.mi-bottom {
+.target.math-bottom {
   position-area: bottom;
   color: var(--brand-orange);
+}
+
+/* Padding and a border change the size that centers the target. */
+.target.mi-bottom {
+  position-area: bottom center;
+  color: var(--brand-orange);
+  box-sizing: content-box;
+  padding: 0 20px;
+  border: 4px solid var(--brand-orange);
 }

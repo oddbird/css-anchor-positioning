@@ -518,5 +518,10 @@ test('applies `position-area` to a MathML child without a wrapper', async ({
     const targetBox = await target.boundingBox();
     // Target top should be aligned with anchor bottom
     expect(targetBox!.y).toBeCloseTo(anchorBox!.y + anchorBox!.height, 0);
+    // The target (with its padding and border) is centered on the anchor.
+    expect(targetBox!.x + targetBox!.width / 2).toBeCloseTo(
+      anchorBox!.x + anchorBox!.width / 2,
+      0,
+    );
   }).toPass();
 });

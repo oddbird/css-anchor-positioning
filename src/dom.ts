@@ -429,25 +429,29 @@ export const boxPlatform: Platform = {
   getOffsetParent: getBoxOffsetParent,
   getElementRects(data) {
     const rects = platform.getElementRects.call(this, data);
-    const offsetParent = getBoxOffsetParent(data.floating);
+    const { floating, reference } = data;
+    const offsetParent = getBoxOffsetParent(floating);
     // Floating UI measures the reference relative to the offset parent only
     // when the offset parent is an `HTMLElement`. A positioned `<math>` element
     // can also be the containing block, so measure relative to its padding
-    // box here. In other cases return Floating UI's result as it is: an extra
-    // `await` would delay the first position values (see
-    // `getBoxOffsetParent`).
-    if (
-      !(offsetParent instanceof Element) ||
-      offsetParent instanceof HTMLElement
-    ) {
+    // box here.
+    const fixReference =
+      offsetParent instanceof Element && !(offsetParent instanceof HTMLElement);
+    // For an element that is not an `HTMLElement`, Floating UI reads the size
+    // of the floating element from its CSS `width` and `height`, which leave
+    // out padding and borders. Use the border box, as for an `HTMLElement`.
+    const fixFloating = !(floating instanceof HTMLElement);
+    // In other cases return Floating UI's result as it is: an extra `await`
+    // would delay the first position values (see `getBoxOffsetParent`).
+    if (!fixReference && !fixFloating) {
       return rects;
     }
     return Promise.resolve(rects).then((result) => {
-      const parentRect = offsetParent.getBoundingClientRect();
-      const referenceRect = data.reference.getBoundingClientRect();
-      return {
-        ...result,
-        reference: {
+      const next = { ...result };
+      if (fixReference) {
+        const parentRect = offsetParent.getBoundingClientRect();
+        const referenceRect = reference.getBoundingClientRect();
+        next.reference = {
           ...result.reference,
           x:
             referenceRect.left -
@@ -459,11 +463,44 @@ export const boxPlatform: Platform = {
             parentRect.top -
             offsetParent.clientTop +
             offsetParent.scrollTop,
-        },
-      };
+        };
+      }
+      if (fixFloating) {
+        next.floating = { ...result.floating, ...getBorderBoxSize(floating) };
+      }
+      return next;
     });
   },
 };
+
+/**
+ * The width and height of the border box of `el`, without transforms.
+ */
+function getBorderBoxSize(el: Element) {
+  const css = getComputedStyle(el);
+  const px = (value: string) => parseFloat(value) || 0;
+  let width = parseFloat(css.width);
+  let height = parseFloat(css.height);
+  if (Number.isNaN(width) || Number.isNaN(height)) {
+    // The computed size is not a length (for example `auto` on an element
+    // without a box), so fall back to the rendered size.
+    const rect = el.getBoundingClientRect();
+    return { width: rect.width, height: rect.height };
+  }
+  if (css.boxSizing !== 'border-box') {
+    width +=
+      px(css.paddingLeft) +
+      px(css.paddingRight) +
+      px(css.borderLeftWidth) +
+      px(css.borderRightWidth);
+    height +=
+      px(css.paddingTop) +
+      px(css.paddingBottom) +
+      px(css.borderTopWidth) +
+      px(css.borderBottomWidth);
+  }
+  return { width, height };
+}
 
 export const getOffsetParent = async (el: Element) => {
   let offsetParent: Element | Window | undefined = getBoxOffsetParent(el);
