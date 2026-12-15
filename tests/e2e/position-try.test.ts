@@ -122,3 +122,25 @@ test.describe('keeps anchor sides on the axis a try tactic does not flip', () =>
     });
   }
 });
+
+// https://github.com/oddbird/css-anchor-positioning/issues/507
+test('drops `!important` declarations in `@position-try`', async ({ page }) => {
+  await runFixture(page, {
+    anchorTop: '300px',
+    anchorLeft: '100px',
+    css: `
+      #target {
+        top: anchor(bottom);
+        left: anchor(right);
+        position-try-fallbacks: --above;
+      }
+      @position-try --above {
+        top: auto;
+        bottom: anchor(top) !important;
+      }
+    `,
+  });
+  // The fallback has only `top: auto`, so the target moves to its static
+  // position at the top of the box, as in browsers with native support.
+  await expectTargetPosition(page, [0, 150]);
+});

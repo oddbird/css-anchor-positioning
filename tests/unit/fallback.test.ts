@@ -4,6 +4,7 @@ import {
   applyTryTacticsToAtRule,
   applyTryTacticsToSelector,
   getPositionTryDeclaration,
+  getPositionTryRules,
   parsePositionFallbacks,
 } from '../../src/fallback.js';
 import { getAST, INSTANCE_UUID, type StyleData } from '../../src/utils.js';
@@ -424,6 +425,19 @@ describe('fallback', () => {
           expected,
         );
       });
+    });
+  });
+
+  describe('getPositionTryRules', () => {
+    it('drops `!important` declarations', () => {
+      // https://github.com/oddbird/css-anchor-positioning/issues/507
+      const ast = getAST(
+        '@position-try --p { top: auto; bottom: anchor(top) !important; }',
+      ) as csstree.StyleSheet;
+      const { tryBlock } = getPositionTryRules(
+        ast.children.first as csstree.Atrule,
+      );
+      expect(tryBlock?.declarations).toEqual({ top: 'auto' });
     });
   });
 

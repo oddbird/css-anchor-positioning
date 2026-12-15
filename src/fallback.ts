@@ -547,9 +547,11 @@ export function getPositionTryRules(node: Atrule) {
     node.block?.children
   ) {
     const name = node.prelude.value;
+    // `!important` is invalid in `@position-try`. Browsers drop the declaration
+    // but keep the rest of the block.
     const declarations = node.block.children.filter(
       (d): d is DeclarationWithValue =>
-        isDeclaration(d) && isAcceptedPositionTryProperty(d),
+        isDeclaration(d) && !d.important && isAcceptedPositionTryProperty(d),
     );
     const tryBlock: TryBlock = {
       uuid: `${name}-try-${nanoid(12)}`,
