@@ -256,6 +256,18 @@ following features:
 - `position-visibility` property
 - dynamically added/removed anchors or targets
 - anchors and targets in separate shadow roots (see https://github.com/oddbird/css-anchor-positioning/issues/191)
+- the order of anchors in different shadow trees. The polyfill compares them in
+  DOM order, not flat tree order (see
+  https://github.com/oddbird/css-anchor-positioning/issues/511)
+- the order of the top layer. The polyfill picks each anchor once, when it runs:
+  - An element with the `popover` attribute counts as a top-layer element, also
+    while it is closed.
+  - A `<dialog>` counts as a top-layer element only if it is modal when the
+    polyfill runs. If `showModal()` opens it later, the polyfill compares it in
+    DOM order.
+  - The polyfill compares two different top-layer elements in DOM order, not in
+    the order that they entered the top layer (see
+    https://github.com/oddbird/css-anchor-positioning/issues/95)
 - vertical/rtl writing-modes for anchor functions (partial support)
 - implicit anchors or the `position-anchor: auto` keyword (pending resolution of
   https://github.com/whatwg/html/pull/9144)

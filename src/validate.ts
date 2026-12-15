@@ -297,6 +297,7 @@ function getScope(
  * of their roots, because `compareDocumentPosition` does not give flat tree
  * order across shadow roots.
  * https://github.com/oddbird/css-anchor-positioning/issues/322
+ * https://github.com/oddbird/css-anchor-positioning/issues/511
  */
 function inTreeOrder(candidates: (HTMLElement | PseudoElement)[]) {
   const groups = new Map<Node, Map<HTMLElement, HTMLElement | PseudoElement>>();
