@@ -1877,6 +1877,102 @@ CSS inside the anchor-manual.css file:
   left: anchor(right);
 }</code></pre>
     </section>
+    <section id="svg-inline" class="demo-item">
+      <h2>
+        <a href="#svg-inline" aria-hidden="true">🔗</a>
+        SVG inline styles
+      </h2>
+      <div style="position: relative" class="demo-elements">
+        <svg
+          id="my-anchor-svg-inline"
+          style="anchor-name: --my-anchor-svg-inline"
+          width="60"
+          height="60"
+          viewBox="0 0 60 60"
+          aria-hidden="true"
+        >
+          <circle cx="30" cy="30" r="25" />
+        </svg>
+        <div
+          id="my-target-of-svg-inline"
+          class="target"
+          style="
+            position: absolute;
+            position-anchor: --my-anchor-svg-inline;
+            top: anchor(bottom);
+            left: anchor(right);
+          "
+        >
+          Target
+        </div>
+        <svg
+          id="my-target-svg-inline"
+          style="
+            position: absolute;
+            position-anchor: --my-anchor-svg-inline;
+            bottom: anchor(top);
+            left: anchor(right);
+            fill: var(--brand-orange);
+          "
+          width="40"
+          height="40"
+          viewBox="0 0 40 40"
+          aria-hidden="true"
+        >
+          <circle cx="20" cy="20" r="20" />
+        </svg>
+        <svg
+          id="my-target-svg-inline-area"
+          style="
+            position: absolute;
+            position-anchor: --my-anchor-svg-inline;
+            position-area: left;
+            fill: var(--brand-pink);
+          "
+          width="20"
+          height="20"
+          viewBox="0 0 20 20"
+          aria-hidden="true"
+        >
+          <rect width="20" height="20" />
+        </svg>
+      </div>
+      <p class="note">
+        With polyfill applied: Target is positioned at the bottom right corner
+        of the <code>&lt;svg&gt;</code> anchor, the orange circle is at its top
+        right corner, and the pink square is to its left (<code
+          >position-area: left</code
+        >). All anchor positioning styles are inline styles.
+      </p>
+      <pre><code class="language-html"
+>&lt;svg style="anchor-name: --my-anchor-svg-inline"&gt;…&lt;/svg&gt;
+&lt;div
+  class="target"
+  style="
+    position: absolute;
+    position-anchor: --my-anchor-svg-inline;
+    top: anchor(bottom);
+    left: anchor(right);
+  "
+&gt;
+  Target
+&lt;/div&gt;
+&lt;svg
+  style="
+    position: absolute;
+    position-anchor: --my-anchor-svg-inline;
+    bottom: anchor(top);
+    left: anchor(right);
+  "
+&gt;…&lt;/svg&gt;
+&lt;svg
+  style="
+    position: absolute;
+    position-anchor: --my-anchor-svg-inline;
+    position-area: left;
+  "
+&gt;…&lt;/svg&gt;</code></pre>
+    </section>
     <section id="shadow-dom">
       <h2>
         <a href="#shadow-com" aria-hidden="true">🔗</a>

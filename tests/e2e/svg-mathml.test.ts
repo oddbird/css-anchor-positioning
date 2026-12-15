@@ -202,3 +202,49 @@ test('positions a MathML `<mi>` target', async ({ page, browserName }) => {
     })
     .toBeLessThanOrEqual(1);
 });
+
+test('uses an inline `anchor-name` on an outer `<svg>`', async ({ page }) => {
+  await applyPolyfill(page);
+  const anchor = await getRect(page, '#my-anchor-svg-inline');
+
+  await expect
+    .poll(async () => {
+      const target = await getRect(page, '#my-target-of-svg-inline');
+      return Math.max(
+        Math.abs(target.top - anchor.bottom),
+        Math.abs(target.left - anchor.right),
+      );
+    })
+    .toBeLessThanOrEqual(1);
+});
+
+test('positions an outer `<svg>` target with inline styles', async ({
+  page,
+}) => {
+  await applyPolyfill(page);
+  const anchor = await getRect(page, '#my-anchor-svg-inline');
+
+  await expect
+    .poll(async () => {
+      const target = await getRect(page, '#my-target-svg-inline');
+      return Math.max(
+        Math.abs(target.bottom - anchor.top),
+        Math.abs(target.left - anchor.right),
+      );
+    })
+    .toBeLessThanOrEqual(1);
+});
+
+test('applies an inline `position-area` to an outer `<svg>`', async ({
+  page,
+}) => {
+  await applyPolyfill(page);
+  const anchor = await getRect(page, '#my-anchor-svg-inline');
+
+  await expect
+    .poll(async () => {
+      const target = await getRect(page, '#my-target-svg-inline-area');
+      return Math.abs(target.right - anchor.left);
+    })
+    .toBeLessThanOrEqual(1);
+});
