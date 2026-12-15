@@ -54,22 +54,83 @@ async function getFormattingContext(element: HTMLElement) {
   return await platform.getOffsetParent(element);
 }
 
-/** https://drafts.csswg.org/css-display-4/#containing-block */
+/**
+ * Whether `el` is an element in the top layer when it renders. A popover
+ * renders only while it is open, and then it is in the top layer. A dialog is
+ * in the top layer only while it is modal, so it counts by its current state.
+ * https://drafts.csswg.org/css-position-4/#top-layer
+ */
+function isTopLayerElement(el: HTMLElement) {
+  if (el.hasAttribute('popover')) return true;
+  for (const pseudoClass of [':modal', ':fullscreen']) {
+    try {
+      if (el.matches(pseudoClass)) return true;
+    } catch {
+      // Older browsers throw on pseudo-classes they do not support.
+    }
+  }
+  return false;
+}
+
+const CONTAINING_BLOCK_WILL_CHANGE =
+  /transform|translate|scale|rotate|perspective|filter/;
+const CONTAINING_BLOCK_CONTAIN = /paint|layout|strict|content/;
+
+/**
+ * Whether `el` is the containing block for all its absolutely positioned
+ * descendants, including fixed ones, whatever its `position` value.
+ * https://drafts.csswg.org/css-position-3/#fixed-cb
+ */
+function isContainingBlockForAll(el: HTMLElement) {
+  const css = getComputedStyle(el);
+  const isSet = (value: string | undefined) =>
+    Boolean(value && value !== 'none');
+  return (
+    isSet(css.transform) ||
+    isSet(css.translate) ||
+    isSet(css.scale) ||
+    isSet(css.rotate) ||
+    isSet(css.perspective) ||
+    isSet(css.filter) ||
+    isSet(css.backdropFilter) ||
+    CONTAINING_BLOCK_WILL_CHANGE.test(css.willChange) ||
+    CONTAINING_BLOCK_CONTAIN.test(css.contain) ||
+    ['size', 'inline-size'].includes(css.containerType) ||
+    css.contentVisibility === 'auto'
+  );
+}
+
+/**
+ * https://drafts.csswg.org/css-display-4/#containing-block
+ *
+ * The viewport and the initial containing block are both `window`, because
+ * Chromium treats them as the same original containing block when it finds an
+ * anchor. https://github.com/oddbird/css-anchor-positioning/issues/322
+ */
 async function getContainingBlock(element: HTMLElement) {
-  if (
-    !['absolute', 'fixed'].includes(getCSSPropertyValue(element, 'position'))
-  ) {
+  const position = getCSSPropertyValue(element, 'position');
+  if (!['absolute', 'fixed'].includes(position)) {
     return await getFormattingContext(element);
+  }
+
+  if (isTopLayerElement(element)) {
+    return window;
   }
 
   let currentParent = element.parentElement;
 
   while (currentParent) {
     if (
-      !hasStyle(currentParent, 'position', 'static') &&
-      hasStyle(currentParent, 'display', 'block')
+      isContainingBlockForAll(currentParent) ||
+      (position === 'absolute' &&
+        !hasStyle(currentParent, 'position', 'static'))
     ) {
       return currentParent;
+    }
+
+    // Ancestors of a top-layer element do not affect its descendants.
+    if (isTopLayerElement(currentParent)) {
+      return window;
     }
 
     currentParent = currentParent.parentElement;

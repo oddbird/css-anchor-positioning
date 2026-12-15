@@ -581,6 +581,58 @@ test('target anchor element is the last in tree order, not in selector order', a
   expect(anchorId).toBe('late-child');
 });
 
+// https://github.com/oddbird/css-anchor-positioning/issues/322
+test.describe('containing block', () => {
+  const cases = [
+    {
+      name: 'a positioned ancestor is not the CB of a fixed target',
+      html: `
+        <div style="position: relative">
+          <div id="my-target-positioning" style="position: fixed"></div>
+        </div>
+        <div id="my-anchor-positioning"></div>`,
+      valid: true,
+    },
+    {
+      name: 'a positioned flex parent is the CB of an absolute anchor',
+      html: `
+        <div id="my-target-positioning" style="position: fixed"></div>
+        <div style="position: relative; display: flex">
+          <div id="my-anchor-positioning" style="position: absolute"></div>
+        </div>`,
+      valid: true,
+    },
+    {
+      name: 'a transformed ancestor is the CB of a fixed target',
+      html: `
+        <div style="transform: translateX(1px)">
+          <div id="my-target-positioning" style="position: fixed"></div>
+        </div>
+        <div id="my-anchor-positioning"></div>`,
+      valid: false,
+    },
+    {
+      name: 'a transformed ancestor is not the CB of a popover target',
+      html: `
+        <div style="transform: translateX(1px)">
+          <div id="my-target-positioning" popover></div>
+        </div>
+        <div id="my-anchor-positioning"></div>`,
+      valid: true,
+    },
+  ];
+
+  for (const { name, html, valid } of cases) {
+    test(name, async ({ browser }) => {
+      const page = await buildPage(browser);
+      await page.setContent(html, { waitUntil: 'load' });
+      const result = await callValidFunction(page);
+      await page.close();
+      expect(result).toBe(valid);
+    });
+  }
+});
+
 test('top layer - valid - absolutely positioned top-layer anchor with top-layer target - WPT anchor-position-top-layer-003', async ({
   browser,
 }) => {
