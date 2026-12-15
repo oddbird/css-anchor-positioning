@@ -173,6 +173,41 @@ test.describe('applies a try tactic after a margin shorthand', () => {
     await expectTargetPosition(page, [150, 100]);
   });
 
+  test.describe('with `var()` in the shorthand', () => {
+    // The cascade step cannot count the values of a `var()`, so the fallback
+    // rule picks each longhand's value from the computed shorthand value. The
+    // case with the `var()` after a value is a guard: it gave the right
+    // position before too, because the plain value was on the right side.
+    for (const [name, css, expected] of [
+      ['before a value', '--m: 10px 20px; margin: var(--m) 0;', [190, 120]],
+      ['after a value', '--pair: 10px 0; margin: 0 var(--pair);', [200, 110]],
+      ['with three values', '--m: 10px 20px 0; margin: var(--m);', [190, 120]],
+      ['in `margin-block`', '--b: 10px 0; margin-block: var(--b);', [190, 100]],
+    ] as const) {
+      test(name, async ({ page }) => {
+        await runFixture(page, `#target { ${insets} ${css} }`);
+        await expectTargetPosition(page, [...expected]);
+      });
+    }
+  });
+
+  test('`margin-inline` with `flip-inline`', async ({ page }) => {
+    await runFixture(
+      page,
+      `
+        #target {
+          top: anchor(bottom);
+          right: anchor(left);
+          position-try-fallbacks: flip-block flip-inline;
+          margin-inline: 0 10px;
+        }
+      `,
+    );
+    // The target flips above and to the right of the anchor. The 10px margin
+    // moves to the left.
+    await expectTargetPosition(page, [200, 110]);
+  });
+
   // The fallback rule writes the logical `margin-block-end: 10px` before the
   // physical `margin-bottom: 0` from the shorthand, so the shorthand wins. In
   // native CSS, the author's order decides, and the longhand wins.

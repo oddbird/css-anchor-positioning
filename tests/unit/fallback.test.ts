@@ -128,6 +128,39 @@ describe('fallback', () => {
         });
       });
 
+      it('picks margin longhands from shorthand values', () => {
+        // The computed value of a shifted longhand from a shorthand with a
+        // `var()`, such as `margin: var(--m) 0` with `--m: 10px 20px`.
+        // https://github.com/oddbird/css-anchor-positioning/issues/506
+        setup(
+          `${propWrap('margin-top')}: 10px 20px 0;
+          ${propWrap('margin-right')}: 10px 20px 0;
+          ${propWrap('margin-bottom')}: 10px 20px 0;
+          ${propWrap('margin-left')}: 10px 20px 0;
+          ${propWrap('margin-block-start')}: 1px 2px;
+          ${propWrap('margin-block-end')}: 1px 2px;`,
+        );
+        expect(applyTryTacticsToSelector('#ref', ['flip-block'])).toEqual({
+          'margin-top': '0',
+          'margin-bottom': '10px',
+          'margin-left': '20px',
+          'margin-right': '20px',
+          'margin-block-start': '2px',
+          'margin-block-end': '1px',
+        });
+      });
+
+      it('skips margin longhands with too many shorthand values', () => {
+        setup(
+          `${propWrap('margin-block-start')}: 1px 2px 3px;
+          ${propWrap('margin-top')}: anchor-size(height);`,
+        );
+        expect(applyTryTacticsToSelector('#ref', ['flip-block'])).toEqual({
+          'margin-top': 'revert',
+          'margin-bottom': 'anchor-size(height)',
+        });
+      });
+
       it('skips margin shorthands', () => {
         // The cascade step shifts the longhands of the shorthands.
         // https://github.com/oddbird/css-anchor-positioning/issues/506

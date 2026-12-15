@@ -28,6 +28,7 @@ import {
   ACCEPTED_POSITION_TRY_PROPERTIES,
   type AcceptedPositionTryProperty,
   type AnchorSideKeyword,
+  expandShorthandValues,
   INSET_SHORTHAND_PROPS,
   isAnchorSide,
   isInsetProp,
@@ -35,6 +36,7 @@ import {
   isSelfAlignmentProp,
   isSizingProp,
   MARGIN_SHORTHAND_PROPS,
+  SHORTHAND_LONGHANDS,
 } from './syntax.js';
 import {
   type DeclarationWithValue,
@@ -202,12 +204,49 @@ function getExistingInsetRules(el: HTMLElement) {
     ) {
       return;
     }
-    const propVal = getCSSPropertyValue(el, `--${prop}-${INSTANCE_UUID}`);
+    let propVal = getCSSPropertyValue(el, `--${prop}-${INSTANCE_UUID}`);
+    if (propVal && MARGIN_LONGHAND_POSITIONS[prop]) {
+      propVal = getMarginLonghandValue(prop, propVal);
+    }
     if (propVal) {
       rules[prop] = propVal;
     }
   });
   return rules;
+}
+
+// For each margin longhand, the number of longhands of its shorthand, and its
+// position among them.
+const MARGIN_LONGHAND_POSITIONS: Partial<
+  Record<string, { count: number; index: number }>
+> = Object.fromEntries(
+  MARGIN_SHORTHAND_PROPS.flatMap((shorthand) =>
+    SHORTHAND_LONGHANDS[shorthand].map((longhand, index, longhands) => [
+      longhand,
+      { count: longhands.length, index },
+    ]),
+  ),
+);
+
+/**
+ * Get the value of a margin longhand from the computed value of its shifted
+ * custom property. A margin shorthand that contains a `var()` gives each of its
+ * shifted longhands the whole shorthand value (see `cascade.ts`), and the
+ * computed value has the `var()` substituted. A margin longhand takes a single
+ * value, so a value with more than one component is a shorthand value, and the
+ * longhand's own value is picked from it. Returns an empty string if the
+ * shorthand value has the wrong number of components.
+ */
+function getMarginLonghandValue(prop: string, value: string) {
+  const position = MARGIN_LONGHAND_POSITIONS[prop];
+  const values = getValueAST(prop, value).children.toArray();
+  if (!position || values.length <= 1) {
+    return value;
+  }
+  const longhandValue = expandShorthandValues(values, position.count)[
+    position.index
+  ];
+  return longhandValue ? generateCSS(longhandValue) : '';
 }
 
 const tryTacticsPropertyMapping: Record<

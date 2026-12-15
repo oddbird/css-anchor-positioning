@@ -5,9 +5,11 @@ import walk from 'css-tree/walker';
 import { type AnchorPositioningRoot } from './polyfill.js';
 import {
   ACCEPTED_POSITION_TRY_PROPERTIES,
+  expandShorthandValues,
   INSET_SHORTHAND_PROPS,
   MARGIN_SHORTHAND_PROPS,
   PADDING_PROPS,
+  SHORTHAND_LONGHANDS,
 } from './syntax.js';
 import {
   generateCSS,
@@ -157,61 +159,19 @@ function shiftUnsupportedProperties(node: CssNode, block?: Block) {
 }
 
 /**
- * The longhands of each shorthand that the cascade step expands, in the order
- * that the shorthand's values set them.
- */
-const SHORTHAND_LONGHANDS: Record<string, string[]> = {
-  // See https://drafts.csswg.org/css-position/#inset-shorthands
-  inset: ['top', 'right', 'bottom', 'left'],
-  'inset-block': ['inset-block-start', 'inset-block-end'],
-  'inset-inline': ['inset-inline-start', 'inset-inline-end'],
-  // See https://drafts.csswg.org/css-box/#margin-shorthand
-  margin: ['margin-top', 'margin-right', 'margin-bottom', 'margin-left'],
-  'margin-block': ['margin-block-start', 'margin-block-end'],
-  'margin-inline': ['margin-inline-start', 'margin-inline-end'],
-};
-
-/**
- * Get the longhand declarations that a shorthand declaration sets. A shorthand
- * with four longhands takes 1 to 4 values (top, right, bottom, left), and one
- * with two longhands takes 1 or 2 values (start, end). Returns an empty array
- * if the declaration is not a known shorthand or has the wrong number of
- * values.
+ * Get the longhand declarations that a shorthand declaration sets. Returns an
+ * empty array if the declaration is not a known shorthand or has the wrong
+ * number of values.
  */
 function getLonghandDeclarations(node: Declaration): Declaration[] {
   const longhands = SHORTHAND_LONGHANDS[node.property];
   if (!longhands || node.value.type !== 'Value') {
     return [];
   }
-  const values = node.value.children.toArray();
-  const [a, b, c, d] = values;
-  let longhandValues: CssNode[] = [];
-  if (longhands.length === 4) {
-    switch (values.length) {
-      case 1:
-        longhandValues = [a, a, a, a];
-        break;
-      case 2:
-        longhandValues = [a, b, a, b];
-        break;
-      case 3:
-        longhandValues = [a, b, c, b];
-        break;
-      case 4:
-        longhandValues = [a, b, c, d];
-        break;
-    }
-  } else {
-    switch (values.length) {
-      case 1:
-        longhandValues = [a, a];
-        break;
-      case 2:
-        longhandValues = [a, b];
-        break;
-    }
-  }
-  return longhandValues.map((value, index) => ({
+  return expandShorthandValues(
+    node.value.children.toArray(),
+    longhands.length,
+  ).map((value, index) => ({
     ...node,
     property: longhands[index],
     value: {
@@ -282,6 +242,22 @@ function expandInsetShorthands(
 }
 
 /**
+ * Whether a value contains a `var()` function.
+ */
+function hasVarFunction(value: CssNode) {
+  let found = false;
+  walk(value, {
+    visit: 'Function',
+    enter(node) {
+      if (node.name.toLowerCase() === 'var') {
+        found = true;
+      }
+    },
+  });
+  return found;
+}
+
+/**
  * Shift the longhands of a margin shorthand into custom properties, as if the
  * author had written them in place of the shorthand.
  *
@@ -291,6 +267,11 @@ function expandInsetShorthands(
  * margins of any element on the page. Only the fallback algorithm reads the
  * longhands, through the shifted custom properties. See
  * https://github.com/oddbird/css-anchor-positioning/issues/506.
+ *
+ * If the shorthand contains a `var()`, its values cannot be counted before the
+ * `var()` is substituted, so each shifted longhand gets the whole shorthand
+ * value. The fallback algorithm then picks the longhand's value from the
+ * computed value. See `getExistingInsetRules`.
  *
  * The shifted longhands are appended to the block when the walk reaches the
  * shorthand, in the same order as the other shifted properties, so that a
@@ -303,16 +284,20 @@ function shiftMarginShorthandLonghands(node: CssNode, block?: Block) {
     !block ||
     !MARGIN_SHORTHAND_PROPS.includes(node.property)
   ) {
-    return { updated: false };
+    return;
   }
-  const declarations = getLonghandDeclarations(node);
+  const declarations = hasVarFunction(node.value)
+    ? SHORTHAND_LONGHANDS[node.property].map((property) => ({
+        ...node,
+        property,
+      }))
+    : getLonghandDeclarations(node);
   for (const declaration of declarations) {
     block.children.appendData({
       ...declaration,
       property: SHIFTED_PROPERTIES[declaration.property],
     });
   }
-  return { updated: declarations.length > 0 };
 }
 
 const SHIFTED_PROPERTY_NAMES = new Set(Object.values(SHIFTED_PROPERTIES));
@@ -362,11 +347,9 @@ export function cascadeCSS(
           ? expandInsetShorthands(node, item, list)
           : { updated: false };
         const { updated } = shiftUnsupportedProperties(node, block);
-        const { updated: marginUpdated } = shiftMarginShorthandLonghands(
-          node,
-          block,
-        );
-        if (updated || shorthandUpdated || marginUpdated) {
+        // Margin shorthands are shifted too, so `updated` covers this.
+        shiftMarginShorthandLonghands(node, block);
+        if (updated || shorthandUpdated) {
           changed = true;
         }
       },

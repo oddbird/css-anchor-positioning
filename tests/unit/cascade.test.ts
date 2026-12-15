@@ -358,6 +358,29 @@ describe('margin shorthands', () => {
     expect(css).not.toMatch(/(^|[;{])margin-(top|right|bottom|left|block-)/);
   });
 
+  it.each([
+    // css-tree removes the space after `)`.
+    ['margin:var(--m) 0', 'var(--m)0', 4],
+    ['margin:10px var(--pair)', '10px var(--pair)', 4],
+    ['margin:var(--m)', 'var(--m)', 4],
+    ['margin-block:var(--b)', 'var(--b)', 2],
+    ['margin-inline:calc(var(--i) * 2)', 'calc(var(--i)*2)', 2],
+  ])(
+    'gives each shifted longhand the whole value of %s',
+    (shorthand, value, count) => {
+      // The values of a `var()` cannot be counted before it is substituted.
+      const css = cascadeCSSForTest(`#t{${shorthand}}`);
+      const property = shorthand.split(':')[0];
+      const longhands =
+        count === 4
+          ? ['margin-top', 'margin-right', 'margin-bottom', 'margin-left']
+          : [`${property}-start`, `${property}-end`];
+      longhands.forEach((longhand) => {
+        expect(css).toContain(`${shifted(longhand)}:${value}`);
+      });
+    },
+  );
+
   it('keeps the shifted shorthand', () => {
     const css = cascadeCSSForTest('#t{margin:1px}');
     expect(css).toContain(`${shifted('margin')}:1px`);
