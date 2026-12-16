@@ -9,6 +9,7 @@ import {
   type Selector,
 } from './dom.js';
 import { type AnchorPositioningRoot } from './polyfill.js';
+import { flatMap } from './utils.js';
 
 // Given a target element's containing block (CB) and an anchor element,
 // determines if the anchor element is a descendant of the target CB.
@@ -206,13 +207,11 @@ export async function validatedForPositioning(
     return null;
   }
 
-  const anchorElements = anchorSelectors
-    // Any element that matches a selector that sets the specified `anchor-name`
-    // could be a potential match.
-    .reduce<ReturnType<typeof getElementsBySelector>>(
-      (result, sel) => result.concat(getElementsBySelector(sel, options)),
-      [],
-    )
+  // Any element that matches a selector that sets the specified `anchor-name`
+  // could be a potential match.
+  const anchorElements = flatMap(anchorSelectors, (sel) =>
+    getElementsBySelector(sel, options),
+  )
     // Narrow down the potential match elements to just the ones whose computed
     // `anchor-name` matches the specified one. This accounts for the
     // `anchor-name` value that was actually applied by the CSS cascade.

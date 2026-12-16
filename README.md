@@ -18,7 +18,7 @@ Positioning Polyfill supports and is based on this specification.
 - Firefox 54+ (includes Android)
 - Chrome 54 - 124 (includes Android)
 - Edge 79 - 124
-- Safari 10.1+ (includes iOS)
+- Safari 10.1+ (iOS 10.3+)
 
 `position-area` needs Chrome 57+ (includes Android), because the polyfill
 wraps each `position-area` target in a CSS grid.

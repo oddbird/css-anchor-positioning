@@ -358,6 +358,21 @@ const getValueAST = (property: string, val: string) => {
   return astDeclaration.value as Value;
 };
 
+let revertKeyword: 'revert' | 'initial' | undefined;
+
+// `revert` needs Chrome 84 and Firefox 67. Older browsers drop the declaration,
+// so a flipped element would keep both insets. `initial` gives the same result
+// for the insets, sizes and self-alignment that a try tactic changes.
+function getRevertKeyword() {
+  revertKeyword ??=
+    typeof CSS === 'undefined' ||
+    typeof CSS.supports !== 'function' ||
+    CSS.supports('top', 'revert')
+      ? 'revert'
+      : 'initial';
+  return revertKeyword;
+}
+
 export function applyTryTacticToBlock(
   rules: InsetRules,
   tactic: PositionTryOptionsTryTactics,
@@ -371,7 +386,7 @@ export function applyTryTacticToBlock(
 
     // If we're changing the property, revert the original if it hasn't been set.
     if (newKey !== key) {
-      declarations[key] ??= 'revert';
+      declarations[key] ??= getRevertKeyword();
     }
 
     // todo: This does not support percentage anchor-side values, nor anchor

@@ -310,6 +310,20 @@ export function getSelectors(rule: SelectorList | undefined) {
     .toArray();
 }
 
+/**
+ * Maps each item to an array and joins the arrays, like
+ * `Array.prototype.flatMap`, which needs Chrome 69.
+ */
+export function flatMap<T, U>(items: T[], callback: (item: T) => U[]): U[] {
+  const result: U[] = [];
+  for (const item of items) {
+    for (const value of callback(item)) {
+      result.push(value);
+    }
+  }
+  return result;
+}
+
 export function reportParseErrorsOnFailure() {
   if (cssParseErrors.size > 0) {
     // eslint-disable-next-line no-console
@@ -319,8 +333,13 @@ export function reportParseErrorsOnFailure() {
       }.`,
     );
     cssParseErrors.forEach((err) => {
+      // css-tree's `formattedMessage` uses `padStart`, which needs Chrome 57.
+      const message =
+        'padStart' in String.prototype
+          ? err.formattedMessage
+          : `Parse error: ${err.message} (line ${err.line}, column ${err.column})`;
       // eslint-disable-next-line no-console
-      console.warn(err.formattedMessage);
+      console.warn(message);
     });
     // eslint-disable-next-line no-console
     console.groupEnd();

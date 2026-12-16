@@ -500,3 +500,22 @@ describe('fallback', () => {
     });
   });
 });
+
+describe('applyTryTacticsToSelector without `revert` support', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+    document.body.innerHTML = '';
+  });
+
+  it('resets the original inset with `initial`', async () => {
+    vi.stubGlobal('CSS', { ...window.CSS, supports: () => false });
+    vi.resetModules();
+    const fallback = await import('../../src/fallback.js');
+    const utils = await import('../../src/utils.js');
+    document.body.innerHTML = `<div id="ref" style="--bottom-${utils.INSTANCE_UUID}:12px">Test</div>`;
+    expect(
+      fallback.applyTryTacticsToSelector('#ref', ['flip-block']),
+    ).toMatchObject({ top: '12px', bottom: 'initial' });
+  });
+});

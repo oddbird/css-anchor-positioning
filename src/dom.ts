@@ -3,7 +3,7 @@ import { nanoid } from 'nanoid/non-secure';
 
 import { SHIFTED_PROPERTIES } from './cascade.js';
 import { type AnchorPositioningRoot } from './polyfill.js';
-import { getRootStyleContainer, isShadowRoot } from './utils.js';
+import { flatMap, getRootStyleContainer, isShadowRoot } from './utils.js';
 
 /**
  * Representation of a CSS selector that allows getting the element part and
@@ -207,7 +207,8 @@ export function getElementsBySelector(
           (containerScrollPosition.scrollLeft - scrollLeft);
         const { width, height } = boundingClientRect;
 
-        // A plain rect object, because `DOMRect.fromRect()` needs Firefox 69.
+        // A plain rect object, because `DOMRect.fromRect()` needs Chrome 61 and
+        // Firefox 69.
         return {
           x,
           y,
@@ -299,7 +300,7 @@ export const querySelectorAllRoots = (
   roots: AnchorPositioningRoot[],
   selector: string,
 ): HTMLElement[] => {
-  return roots.reduce<HTMLElement[]>((result, root) => {
+  return flatMap(roots, (root) => {
     const elements = [...root.querySelectorAll(selector)] as HTMLElement[];
     // `:host` (and `:host(...)`) selectors don't match via `querySelectorAll()`
     // within a shadow root, so resolve them to the shadow root's host element.
@@ -309,6 +310,6 @@ export const querySelectorAllRoots = (
         elements.push(host);
       }
     }
-    return result.concat(elements);
-  }, []);
+    return elements;
+  });
 };
