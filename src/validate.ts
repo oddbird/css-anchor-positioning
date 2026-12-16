@@ -154,14 +154,19 @@ function compareTopLayers(
 }
 
 // `will-change` values that make a containing block for all descendants.
+// Filters make a containing block also on an inline box. The other values do
+// not apply to inline boxes.
+const CONTAINING_BLOCK_WILL_CHANGE_INLINE = new Set([
+  'filter',
+  'backdrop-filter',
+]);
 const CONTAINING_BLOCK_WILL_CHANGE = new Set([
+  ...CONTAINING_BLOCK_WILL_CHANGE_INLINE,
   'transform',
   'translate',
   'scale',
   'rotate',
   'perspective',
-  'filter',
-  'backdrop-filter',
   'contain',
   'offset-path',
 ]);
@@ -170,29 +175,34 @@ const CONTAINING_BLOCK_CONTAIN = /paint|layout|strict|content/;
 /**
  * Whether an element with the computed style `css` is the containing block
  * for all its absolutely positioned descendants, including fixed ones,
- * whatever its `position` value. Transforms and containment do not apply to
- * inline boxes.
+ * whatever its `position` value. On an inline box, only filters count, as in
+ * Chromium 159. WebKit 17 does not count them there, so it can differ.
  * https://drafts.csswg.org/css-position-3/#fixed-cb
  */
 function isContainingBlockForAll(css: CSSStyleDeclaration) {
   const isSet = (value: string | undefined) =>
     Boolean(value && value !== 'none');
   const isInline = css.display === 'inline';
-  return (
-    (!isInline &&
-      (isSet(css.transform) ||
-        isSet(css.translate) ||
-        isSet(css.scale) ||
-        isSet(css.rotate) ||
-        isSet(css.perspective) ||
-        css.transformStyle === 'preserve-3d' ||
-        CONTAINING_BLOCK_CONTAIN.test(css.contain))) ||
+  const willChange = isInline
+    ? CONTAINING_BLOCK_WILL_CHANGE_INLINE
+    : CONTAINING_BLOCK_WILL_CHANGE;
+  if (
     isSet(css.filter) ||
     isSet(css.backdropFilter) ||
+    css.willChange.split(',').some((value) => willChange.has(value.trim()))
+  ) {
+    return true;
+  }
+  if (isInline) return false;
+  return (
+    isSet(css.transform) ||
+    isSet(css.translate) ||
+    isSet(css.scale) ||
+    isSet(css.rotate) ||
+    isSet(css.perspective) ||
+    css.transformStyle === 'preserve-3d' ||
+    CONTAINING_BLOCK_CONTAIN.test(css.contain) ||
     isSet(css.offsetPath) ||
-    css.willChange
-      .split(',')
-      .some((value) => CONTAINING_BLOCK_WILL_CHANGE.has(value.trim())) ||
     ['auto', 'hidden'].includes(css.contentVisibility)
   );
 }

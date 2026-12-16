@@ -715,6 +715,51 @@ test.describe('containing block', () => {
       valid: false,
     },
     {
+      name: 'an inline ancestor with will-change: transform is not a CB',
+      html: `
+        <p><span style="will-change: transform">
+          <span id="my-target-positioning" style="position: fixed"></span>
+        </span></p>
+        <div id="my-anchor-positioning"></div>`,
+      valid: true,
+    },
+    {
+      name: 'an inline ancestor with will-change: contain is not a CB',
+      html: `
+        <p><span style="will-change: contain">
+          <span id="my-target-positioning" style="position: fixed"></span>
+        </span></p>
+        <div id="my-anchor-positioning"></div>`,
+      valid: true,
+    },
+    {
+      name: 'an inline ancestor with will-change: filter is a CB',
+      html: `
+        <p><span style="will-change: filter">
+          <span id="my-target-positioning" style="position: fixed"></span>
+        </span></p>
+        <div id="my-anchor-positioning"></div>`,
+      valid: false,
+    },
+    {
+      name: 'an inline ancestor with offset-path is not a CB',
+      html: `
+        <p><span style="offset-path: path('M0,0 L10,10')">
+          <span id="my-target-positioning" style="position: fixed"></span>
+        </span></p>
+        <div id="my-anchor-positioning"></div>`,
+      valid: true,
+    },
+    {
+      name: 'an inline ancestor with content-visibility: auto is not a CB',
+      html: `
+        <p><span style="content-visibility: auto">
+          <span id="my-target-positioning" style="position: fixed"></span>
+        </span></p>
+        <div id="my-anchor-positioning"></div>`,
+      valid: true,
+    },
+    {
       name: 'a transformed ancestor is not the CB of a popover target',
       html: `
         <div style="transform: translateX(1px)">
