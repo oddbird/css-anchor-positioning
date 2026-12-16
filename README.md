@@ -329,13 +329,15 @@ These cases are not supported:
   Chrome does not.
 - The polyfill ignores `::before` and `::after` anchors on `<svg>` and MathML
   elements, because these elements do not generate those pseudo-elements.
-- The polyfill does not wrap a `position-area` target whose parent is not an
-  HTML element, such as a `<mi>` inside a `<math>` element. It positions the
-  target directly, as with
-  [`positionAreaContainingBlock: false`](#positionareacontainingblock).
-- Some browsers, such as Safari 17.4 and Firefox 124, ignore `top` and `left` on
-  an absolutely positioned MathML child element. The polyfill cannot position these elements
-  in those browsers.
+- The polyfill does not wrap a `position-area` target whose parent cannot
+  contain an HTML element, such as a `<mi>` inside a `<math>` element. It
+  positions the target directly, as with
+  [`positionAreaContainingBlock: false`](#positionareacontainingblock). If an
+  author rule sets an inset on such a target with a higher specificity than
+  the polyfill's rule, the author inset wins.
+- Some browsers, such as Safari 17.4 and Firefox 124, ignore `top` and `left`
+  on an absolutely positioned MathML child element. The polyfill cannot
+  position these elements in those browsers.
 
 ### Inline styles
 
