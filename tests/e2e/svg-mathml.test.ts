@@ -277,6 +277,37 @@ test('positions MathML targets in a `<math>` containing block', async ({
     .toBeLessThanOrEqual(1);
 });
 
+test('positions MathML targets in a scaled `<math>` containing block', async ({
+  page,
+  browserName,
+}) => {
+  // WebKit 17.4 and Firefox 124 (Playwright 1.43.1) ignore `top` and `left`
+  // on an absolutely positioned MathML child.
+  test.skip(
+    browserName !== 'chromium',
+    'This browser does not position MathML child elements',
+  );
+  await page.locator('#my-math-cb').evaluate((el: HTMLElement) => {
+    el.style.transform = 'scale(2)';
+    el.style.transformOrigin = '0 0';
+  });
+  await applyPolyfill(page);
+  const anchor = await getRect(page, '#my-anchor-mi-cb');
+
+  await expect
+    .poll(async () => {
+      const target = await getRect(page, '#my-target-mi-cb');
+      const end = await getRect(page, '#my-target-mi-cb-end');
+      return Math.max(
+        Math.abs(target.top - anchor.bottom),
+        Math.abs(target.left - anchor.right),
+        Math.abs(end.bottom - anchor.top),
+        Math.abs(end.right - anchor.left),
+      );
+    })
+    .toBeLessThanOrEqual(2);
+});
+
 test('ignores a `transform` on an inline ancestor of an `<svg>` target', async ({
   page,
 }) => {

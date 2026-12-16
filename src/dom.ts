@@ -429,13 +429,18 @@ export const boxPlatform: Platform = {
   ...platform,
   getOffsetParent: getBoxOffsetParent,
   getElementRects(data) {
-    const rects = platform.getElementRects.call(this, data);
     const { floating, reference } = data;
     const offsetParent = getBoxOffsetParent(floating);
+    // Floating UI looks up the offset parent again, so give it this one.
+    const rects = platform.getElementRects.call(
+      { ...this, getOffsetParent: () => offsetParent },
+      data,
+    );
     // Floating UI measures the reference relative to the offset parent only
     // when the offset parent is an `HTMLElement`. A positioned `<math>` element
     // can also be the containing block, so measure relative to its padding
-    // box here.
+    // box here. Floating UI uses a scale of 1 for such an offset parent too,
+    // so divide by its scale here.
     const fixReference =
       offsetParent instanceof Element && !(offsetParent instanceof HTMLElement);
     // For an element that is not an `HTMLElement`, Floating UI reads the size
@@ -452,16 +457,23 @@ export const boxPlatform: Platform = {
       if (fixReference) {
         const parentRect = offsetParent.getBoundingClientRect();
         const referenceRect = reference.getBoundingClientRect();
+        const parentSize = getBorderBoxSize(offsetParent);
+        const scale = (rendered: number, size: number) => {
+          const value = rendered / size;
+          // 0, NaN or Infinity means that there is no usable scale.
+          return value && Number.isFinite(value) ? value : 1;
+        };
+        const scaleX = scale(parentRect.width, parentSize.width);
+        const scaleY = scale(parentRect.height, parentSize.height);
         next.reference = {
-          ...result.reference,
+          width: referenceRect.width / scaleX,
+          height: referenceRect.height / scaleY,
           x:
-            referenceRect.left -
-            parentRect.left -
+            (referenceRect.left - parentRect.left) / scaleX -
             offsetParent.clientLeft +
             offsetParent.scrollLeft,
           y:
-            referenceRect.top -
-            parentRect.top -
+            (referenceRect.top - parentRect.top) / scaleY -
             offsetParent.clientTop +
             offsetParent.scrollTop,
         };
