@@ -21,7 +21,7 @@
   "type": "module",
   "main": "./dist/css-anchor-positioning.umd.cjs",
   "module": "./dist/css-anchor-positioning.js",
-  "unpkg": "./dist/css-anchor-positioning.js",
+  "unpkg": "./dist/css-anchor-positioning.min.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
@@ -50,9 +50,11 @@
   ],
   "scripts": {
     "clean": "rimraf dist",
-    "build": "run-s clean build:demo build:dist build:fn",
+    "build": "run-s clean build:demo build:dist build:fn build:min build:fn:min",
     "build:dist": "vite build",
     "build:fn": "cross-env BUILD_FN=1 vite build",
+    "build:min": "cross-env BUILD_MIN=1 vite build",
+    "build:fn:min": "cross-env BUILD_FN=1 BUILD_MIN=1 vite build",
     "build:wpt": "cross-env BUILD_WPT=1 vite build",
     "build:demo": "cross-env BUILD_DEMO=1 vite build",
     "preview": "vite preview",

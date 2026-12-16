@@ -67,7 +67,7 @@ If your custom elements use [constructed stylesheets](https://developer.mozilla.
 <script type="module">
   if (!('anchorName' in document.documentElement.style)) {
     const { patchAndPolyfillConstructedStylesheets } =
-      await import('https://unpkg.com/@oddbird/css-anchor-positioning/dist/css-anchor-positioning-fn.js');
+      await import('https://unpkg.com/@oddbird/css-anchor-positioning/dist/css-anchor-positioning-fn.min.js');
     patchAndPolyfillConstructedStylesheets();
     // Define your custom elements after the patch has applied the polyfill.
     // You don't need to explicitly call polyfill().
@@ -135,7 +135,7 @@ an argument.
 ```js
 <script type="module">
   if (!("anchorName" in document.documentElement.style)) {
-    const { default: polyfill } = await import("https://unpkg.com/@oddbird/css-anchor-positioning/dist/css-anchor-positioning-fn.js");
+    const { default: polyfill } = await import("https://unpkg.com/@oddbird/css-anchor-positioning/dist/css-anchor-positioning-fn.min.js");
 
     polyfill({
       elements: undefined,

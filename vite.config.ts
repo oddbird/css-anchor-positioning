@@ -3,6 +3,10 @@ import { resolve } from 'path';
 import { bundleStats } from 'rollup-plugin-bundle-stats';
 import { defineConfig } from 'vitest/config';
 
+// `BUILD_MIN` adds a minified ES build (`*.min.js`) for CDN users. The
+// default ES build stays readable for bundler users.
+const min = process.env.BUILD_MIN ? '.min' : '';
+
 export default defineConfig({
   server: {
     port: 3000,
@@ -36,23 +40,26 @@ export default defineConfig({
               {
                 entry: resolve(import.meta.dirname, 'src/index-fn.ts'),
                 name: 'CssAnchorPositioning',
+                ...(min ? { formats: ['es' as const] } : {}),
                 // the proper extensions will be added
-                fileName: 'css-anchor-positioning-fn',
+                fileName: `css-anchor-positioning-fn${min}`,
               }
             : // build that runs the polyfill on import
               {
                 entry: resolve(import.meta.dirname, 'src/index.ts'),
                 name: 'CssAnchorPositioning',
+                ...(min ? { formats: ['es' as const] } : {}),
                 // the proper extensions will be added
-                fileName: 'css-anchor-positioning',
+                fileName: `css-anchor-positioning${min}`,
               },
         emptyOutDir: false,
         target: 'es6',
         sourcemap: true,
         rollupOptions: {
-          ...(process.env.BUILD_FN
-            ? { output: { exports: 'named' as const } }
-            : {}),
+          output: {
+            ...(process.env.BUILD_FN ? { exports: 'named' as const } : {}),
+            ...(min ? { minify: true } : {}),
+          },
           plugins: [
             // Remove unused source-map-js module to minimize build size
             // @ts-expect-error https://github.com/rollup/plugins/issues/1541
