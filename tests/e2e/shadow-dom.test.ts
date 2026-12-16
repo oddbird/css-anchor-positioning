@@ -673,3 +673,45 @@ test('emulates non-inheritance of shifted properties inside a shadow root withou
   expect(result.containerHeight).toBe('400px');
   expect(result.targetHeight).toBe('');
 });
+
+test('positions a target styled only with inline styles inside a shadow root', async ({
+  page,
+}) => {
+  // The inline styles of an anchor and a target inside a shadow root are
+  // collected when that shadow root is in `options.roots`. See
+  // https://github.com/oddbird/css-anchor-positioning/issues/460.
+  const result = await page.evaluate(async () => {
+    // Resolved by the Vite dev server at runtime; the indirection keeps `tsc`
+    // and the import linter from trying to resolve it statically.
+    const fnEntry = '/src/index-fn.ts';
+    const { default: polyfill } = (await import(fnEntry)) as typeof fnModule;
+
+    const host = document.createElement('div');
+    host.style.position = 'relative';
+    document.body.append(host);
+    const shadow = host.attachShadow({ mode: 'open' });
+    // The target comes first, so that without the polyfill it sits at the
+    // top-left corner of the host, away from the anchor's bottom-right corner.
+    shadow.innerHTML = `
+      <div id="inline-target"
+           style="position: absolute; position-anchor: --inline-shadow-anchor; top: anchor(bottom); left: anchor(right)">
+        target
+      </div>
+      <div id="inline-anchor"
+           style="anchor-name: --inline-shadow-anchor; width: 100px; height: 50px; margin-left: 30px">
+        anchor
+      </div>`;
+
+    await polyfill({ roots: [document, shadow] });
+
+    const anchor = shadow.getElementById('inline-anchor')!;
+    const target = shadow.getElementById('inline-target')!;
+    return {
+      anchor: anchor.getBoundingClientRect().toJSON() as DOMRect,
+      target: target.getBoundingClientRect().toJSON() as DOMRect,
+    };
+  });
+
+  expect(result.target.top).toBeCloseTo(result.anchor.bottom, 0);
+  expect(result.target.left).toBeCloseTo(result.anchor.right, 0);
+});

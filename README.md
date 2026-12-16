@@ -105,6 +105,9 @@ shadow root being positioned. The global is read when each run happens, not when
 `patchAndPolyfillConstructedStylesheets()` is called, so it can still be set
 afterwards; an explicit argument takes precedence over the global.
 
+Because `elements` is ignored, setting `excludeInlineStyles: true` means that
+these runs polyfill no inline styles, including those inside the shadow root.
+
 You can view a more complete demo
 [here](https://anchor-positioning.oddbird.net/shadow-dom.html).
 
@@ -154,9 +157,9 @@ type: `HTMLElements[]`, default: `undefined`
 
 If set, the polyfill will only be applied to the specified elements instead of
 to all styles. Any specified `<link>` and `<style>` elements will be polyfilled.
-By default, all inline styles in the document will also be polyfilled, but if
-`excludeInlineStyles` is true, only inline styles on specified elements will be
-polyfilled.
+By default, all inline styles in the document and in `roots` will also be
+polyfilled, but if `excludeInlineStyles` is true, only inline styles on the
+specified elements and their descendants will be polyfilled.
 
 ### excludeInlineStyles
 
@@ -164,16 +167,22 @@ type: `boolean`, default: `false`
 
 When not defined or set to `false`, the polyfill will be applied to all elements
 that have eligible inline styles, regardless of whether the `elements` option is
-defined. When set to `true`, elements with eligible inline styles listed in the
-`elements` option will still be polyfilled, but no other elements in the
-document will be implicitly polyfilled.
+defined. When set to `true`, elements with eligible inline styles that are
+listed in the `elements` option (or are descendants of a listed element) will
+still be polyfilled, but no other elements in the document will be implicitly
+polyfilled.
 
 ### roots
 
 type: `(Document | HTMLElement | ShadowRoot)[]`, default: `[document]`
 
 By default the polyfill applies to `document`, but you can configure one or more
-shadow roots the polyfill should apply to using this option. See the
+shadow roots the polyfill should apply to using this option. Unless
+`excludeInlineStyles` is true, eligible inline styles inside these roots are
+polyfilled, along with all eligible inline styles in the document. Shadow roots
+nested inside a root are not included; add them to `roots` as well. When
+`excludeInlineStyles` is true, `roots` does not affect which inline styles are
+polyfilled. See the
 [shadow DOM examples](https://anchor-positioning.oddbird.net/shadow-dom) to learn
 more.
 
