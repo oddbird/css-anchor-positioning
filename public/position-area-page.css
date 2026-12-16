@@ -140,3 +140,17 @@
   position: fixed;
   position-area: end;
 }
+
+/* Padding and a border change the size that centers the target. */
+.target.svg-top-center {
+  position-area: top center;
+  fill: var(--brand-orange);
+  box-sizing: content-box;
+  padding: 7px;
+  border: 5px solid var(--brand-orange);
+}
+
+.target.svg-right {
+  position-area: right;
+  fill: var(--brand-orange);
+}

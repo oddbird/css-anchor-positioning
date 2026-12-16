@@ -6,7 +6,14 @@ import {
 } from '@floating-ui/dom';
 
 import { cascadeCSS } from './cascade.js';
-import { getCSSPropertyValue, getOffsetParent } from './dom.js';
+import {
+  asFloatingElement,
+  type BoxElement,
+  boxPlatform,
+  getCSSPropertyValue,
+  getOffsetParent,
+  isBoxElement,
+} from './dom.js';
 import { fetchCSS } from './fetch.js';
 import {
   type AnchorFunction,
@@ -109,10 +116,10 @@ export const getAxisProperty = (axis: 'x' | 'y' | null) => {
   return null;
 };
 
-const isInline = (el: HTMLElement) =>
+const isInline = (el: Element) =>
   getCSSPropertyValue(el, 'display') === 'inline';
 
-const getBorders = (el: HTMLElement, axis: 'x' | 'y') => {
+const getBorders = (el: Element, axis: 'x' | 'y') => {
   const props =
     axis === 'x'
       ? ['border-left-width', 'border-right-width']
@@ -125,14 +132,14 @@ const getBorders = (el: HTMLElement, axis: 'x' | 'y') => {
   );
 };
 
-const getBorder = (el: HTMLElement, dir: 'top' | 'right' | 'bottom' | 'left') =>
+const getBorder = (el: Element, dir: 'top' | 'right' | 'bottom' | 'left') =>
   parseFloat(getComputedStyle(el).getPropertyValue(`border-${dir}-width`)) || 0;
 
 // Read the element's used margins from its computed style. Unlike reading the
 // shifted `--margin-*` custom properties, this resolves the `margin` shorthand,
 // logical margins, percentages, and `auto` to physical pixel values, and
 // reflects any margin applied by the currently-active position fallback.
-const getMargins = (el: HTMLElement) => {
+const getMargins = (el: Element) => {
   const style = getComputedStyle(el);
   const margin = (dir: 'top' | 'right' | 'bottom' | 'left') =>
     parseFloat(style.getPropertyValue(`margin-${dir}`)) || 0;
@@ -145,7 +152,7 @@ const getMargins = (el: HTMLElement) => {
 };
 
 export interface GetPixelValueOpts {
-  targetEl?: HTMLElement;
+  targetEl?: BoxElement;
   targetProperty: InsetProperty | SizingProperty | 'position-area';
   anchorRect?: Rect;
   anchorSide?: AnchorSide;
@@ -273,7 +280,11 @@ export const getPixelValue = async ({
           let offsetHeight = offsetParent.clientHeight;
           // This is a hack for inline elements with `clientHeight: 0`,
           // but it doesn't take scrollbar size into account
-          if (offsetHeight === 0 && isInline(offsetParent)) {
+          if (
+            offsetHeight === 0 &&
+            offsetParent instanceof HTMLElement &&
+            isInline(offsetParent)
+          ) {
             const border = getBorders(offsetParent, axis);
             offsetHeight = offsetParent.offsetHeight - border;
           }
@@ -288,7 +299,11 @@ export const getPixelValue = async ({
           let offsetWidth = offsetParent.clientWidth;
           // This is a hack for inline elements with `clientWidth: 0`,
           // but it doesn't take scrollbar size into account
-          if (offsetWidth === 0 && isInline(offsetParent)) {
+          if (
+            offsetWidth === 0 &&
+            offsetParent instanceof HTMLElement &&
+            isInline(offsetParent)
+          ) {
             const border = getBorders(offsetParent, axis);
             offsetWidth = offsetParent.offsetWidth - border;
           }
@@ -365,7 +380,7 @@ async function applyAnchorPositions(
           // and target. Otherwise the alignment is resolved to inset values
           // that are applied directly to the target.
           const wrapper = anchorValue.wrapperEl;
-          const floating = wrapper ?? target;
+          const floating = asFloatingElement(wrapper ?? target);
           const getPositionAreaPixelValue = async (
             inset: InsetValue,
             targetProperty: GetPixelValueOpts['targetProperty'],
@@ -402,7 +417,7 @@ async function applyAnchorPositions(
                 target.setAttribute(POSITION_AREA_TARGET_ATTRIBUTE, appliedId);
               }
 
-              const rects = await platform.getElementRects({
+              const rects = await boxPlatform.getElementRects({
                 reference: anchor,
                 floating,
                 // Use the strategy for the floating element, which for a
@@ -495,13 +510,14 @@ async function applyAnchorPositions(
             { animationFrame: useAnimationFrame },
           );
         } else {
+          const floating = asFloatingElement(target);
           autoUpdate(
             anchor,
-            target,
+            floating,
             async () => {
-              const rects = await platform.getElementRects({
+              const rects = await boxPlatform.getElementRects({
                 reference: anchor,
-                floating: target,
+                floating,
                 strategy,
               });
               const resolved = await getPixelValue({
@@ -541,7 +557,7 @@ async function applyAnchorPositions(
 // read in viewport coordinates via `getBoundingClientRect`, so the page's
 // scroll offset cancels out regardless of how far down the document the target
 // is. See https://github.com/oddbird/css-anchor-positioning/issues/279.
-function checkOverflow(target: HTMLElement, offsetParent: HTMLElement) {
+function checkOverflow(target: Element, offsetParent: Element) {
   const targetRect = target.getBoundingClientRect();
   const margin = getMargins(target);
   const marginBox = {
@@ -594,7 +610,9 @@ async function applyPositionFallbacks(
     return;
   }
 
-  const targets: NodeListOf<HTMLElement> = document.querySelectorAll(targetSel);
+  const targets = [...document.querySelectorAll(targetSel)].filter(
+    isBoxElement,
+  );
 
   for (const target of targets) {
     let checking = false;
@@ -606,7 +624,7 @@ async function applyPositionFallbacks(
       // an empty object instead of a reference element avoids unnecessarily
       // watching for irrelevant changes.
       {} as VirtualElement,
-      target,
+      asFloatingElement(target),
       async () => {
         // If this auto-update was triggered while the polyfill is already
         // looping through the possible `position-try-fallbacks` blocks, do not
@@ -686,7 +704,7 @@ export interface AnchorPositioningPolyfillOptions {
   // `<style>` elements in it are polyfilled. Without `excludeInlineStyles`,
   // all inline styles in the document and in `roots` are polyfilled too. With
   // it, only the inline styles on these elements and their descendants are.
-  elements?: HTMLElement[];
+  elements?: Element[];
 
   /**
    * Set the root elements that are queried when looking for anchors and targets.
@@ -724,7 +742,7 @@ export interface AnchorPositioningPolyfillOptions {
 
 /** @internal */
 export interface NormalizedAnchorPositioningPolyfillOptions {
-  elements?: HTMLElement[];
+  elements?: Element[];
   excludeInlineStyles?: boolean;
   positionAreaContainingBlock: PositionAreaContainingBlock;
   roots: AnchorPositioningRoot[];
@@ -770,7 +788,7 @@ export async function polyfill(
 
   // eslint-disable-next-line no-useless-assignment
   let rules: AnchorPositions = {};
-  let inlineStyles: Map<HTMLElement, Record<string, string>> | undefined;
+  let inlineStyles: Map<BoxElement, Record<string, string>> | undefined;
   let positionAreaStyles: GeneratedStyles;
 
   // Reset the CSS parse errors in case the polyfill is run multiple times, and

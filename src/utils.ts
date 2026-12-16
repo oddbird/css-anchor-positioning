@@ -65,7 +65,7 @@ export function getDeclarationValue(node: DeclarationWithValue) {
 }
 
 export interface StyleData {
-  el?: HTMLElement;
+  el?: Element;
   css: string;
   url?: URL;
   changed?: boolean;
@@ -192,7 +192,7 @@ export function writeAdoptedStylesheet(
 // Returns `null` for an element in a detached tree: no stylesheet applies to it
 // and it isn't rendered, so there is no container whose rules could reach it.
 export function getRootStyleContainer(
-  root: AnchorPositioningRoot,
+  root: AnchorPositioningRoot | Element,
 ): StyleContainer | null {
   if (root instanceof ShadowRoot) return root;
   if (root instanceof Document) return root.head;
@@ -308,7 +308,7 @@ export function resetParseErrors() {
   cssParseErrors.clear();
 }
 
-export const strategyForElement = (el: HTMLElement): Strategy => {
+export const strategyForElement = (el: Element): Strategy => {
   const position = getCSSPropertyValue(el, 'position');
   return position === 'fixed' ? 'fixed' : 'absolute';
 };
