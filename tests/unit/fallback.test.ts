@@ -2,6 +2,7 @@ import type * as csstree from 'css-tree';
 
 import {
   applyTryTacticsToSelector,
+  getFallbackName,
   getPositionTryDeclaration,
   parsePositionFallbacks,
 } from '../../src/fallback.js';
@@ -499,6 +500,60 @@ describe('fallback', () => {
       expect(styleData).toHaveLength(2);
     });
   });
+});
+
+describe('getFallbackName', () => {
+  it.each([
+    ['--a-try-AbCdEf_-1234', '--a'],
+    ['--a-try-b-try-AbCdEf_-1234', '--a-try-b'],
+    ['.t-flip-block-try-AbCdEf_-1234', '.t-flip-block'],
+    ['.t---good-flip-inline-try-AbCdEf_-1234', '.t---good-flip-inline'],
+  ])('gets the name in %s', (id, name) => {
+    expect(getFallbackName(id)).toBe(name);
+  });
+
+  it('gets the name of a generated id', () => {
+    const { validPositions } = parsePositionFallbacks([
+      {
+        css: `
+          @position-try --a-try-b { top: 0; }
+          .t { position-try-fallbacks: --a-try-b; }
+        `,
+      },
+    ]);
+    const [fallback] = validPositions['.t'].fallbacks!;
+    expect(getFallbackName(fallback.uuid)).toBe('--a-try-b');
+  });
+});
+
+describe('parsePositionFallbacks with a repeated fallback name', () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  it.each(['flip-block', '--a flip-block'])(
+    'gives `%s` one id with a generated rule',
+    (fallback) => {
+      document.body.innerHTML = '<div class="t"></div>';
+      const rule = `.t { bottom: 0; position-try-fallbacks: ${fallback}; }`;
+      const styleData: StyleData[] = [
+        {
+          css: `
+            @position-try --a { top: 0; }
+            ${rule}
+            @media (min-width: 1px) { ${rule} }
+          `,
+        },
+      ];
+      const { validPositions } = parsePositionFallbacks(styleData);
+      const ids = new Set(
+        validPositions['.t'].fallbacks!.map((fallback) => fallback.uuid),
+      );
+      expect(ids.size).toBe(1);
+      const [id] = ids;
+      expect(styleData[0].css).toContain(`[data-anchor-polyfill="${id}"]`);
+    },
+  );
 });
 
 describe('applyTryTacticsToSelector and `revert` support', () => {

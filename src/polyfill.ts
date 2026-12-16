@@ -7,6 +7,7 @@ import {
 
 import { cascadeCSS } from './cascade.js';
 import { getCSSPropertyValue, getOffsetParent } from './dom.js';
+import { getFallbackName, getFallbackSelector } from './fallback.js';
 import { fetchCSS } from './fetch.js';
 import {
   type AnchorFunction,
@@ -346,6 +347,8 @@ export const resolveAxisInsetValues = (
 async function applyAnchorPositions(
   declarations: AnchorFunctionDeclaration,
   useAnimationFrame = false,
+  // Called with the cleanup of each `anchor()` loop that this starts
+  onLoop?: (target: HTMLElement, cleanup: () => void) => void,
 ) {
   const root = document.documentElement;
 
@@ -495,7 +498,7 @@ async function applyAnchorPositions(
             { animationFrame: useAnimationFrame },
           );
         } else {
-          autoUpdate(
+          const cleanup = autoUpdate(
             anchor,
             target,
             async () => {
@@ -516,6 +519,7 @@ async function applyAnchorPositions(
             },
             { animationFrame: useAnimationFrame },
           );
+          onLoop?.(target, cleanup);
         }
       } else if (isAnchorFunction(anchorValue)) {
         // Use fallback value
@@ -585,9 +589,86 @@ function checkOverflow(target: HTMLElement, offsetParent: HTMLElement) {
   };
 }
 
+// Each run generates the fallback rules again, with new ids, and starts new
+// loops for them. An earlier run's loops must stop, or they keep setting stale
+// ids and `--anchor-*` values. See
+// https://github.com/oddbird/css-anchor-positioning/issues/496.
+//
+// Loops are kept for each target by key: the selector that gives the target
+// fallbacks, or the name of the fallback that a generated rule applies. A run
+// stops only the older loops that have its keys, so an `elements` run keeps
+// the loops of other stylesheets. Those loops can still run, so every loop
+// sets the newest id of each fallback, not its own run's id.
+//
+// Runs are numbered in the order they start positioning. When runs overlap,
+// the run with the highest number keeps its loops.
+let lastFallbackRunSeq = 0;
+// The newest id of each fallback for each target, by fallback name
+const newestFallbackIds = new WeakMap<HTMLElement, Map<string, string>>();
+const fallbackLoops = new WeakMap<
+  HTMLElement,
+  Map<string, { seq: number; cleanups: (() => void)[] }>
+>();
+
+// Keep a new loop, and stop older loops with the same key. Call this right after
+// the loop starts, with no `await` in between, so that no other run can keep a
+// loop with this key first.
+function keepFallbackLoop(
+  target: HTMLElement,
+  key: string,
+  seq: number,
+  cleanup: () => void,
+) {
+  let loops = fallbackLoops.get(target);
+  if (!loops) {
+    loops = new Map();
+    fallbackLoops.set(target, loops);
+  }
+  const kept = loops.get(key);
+  if (kept && kept.seq > seq) {
+    // A newer run holds this key, so stop the new loop.
+    cleanup();
+  } else if (kept?.seq === seq) {
+    kept.cleanups.push(cleanup);
+  } else {
+    kept?.cleanups.forEach((fn) => fn());
+    loops.set(key, { seq, cleanups: [cleanup] });
+  }
+}
+
+// The newest id of the same fallback as `id`, for the target
+function getNewestFallbackId(target: HTMLElement, id: string) {
+  return newestFallbackIds.get(target)?.get(getFallbackName(id)) ?? id;
+}
+
+// Record this run's fallback ids as the newest for the target, and move the
+// target's fallback attributes to them, so the fallback that last fit still
+// applies. An id with no newer id stays: its fallback can come from a
+// stylesheet that this run does not read, or it was removed.
+function useNewFallbackIds(target: HTMLElement, fallbacks: TryBlock[]) {
+  let ids = newestFallbackIds.get(target);
+  if (!ids) {
+    ids = new Map();
+    newestFallbackIds.set(target, ids);
+  }
+  for (const { uuid } of fallbacks) {
+    ids.set(getFallbackName(uuid), uuid);
+  }
+  for (const attr of [
+    'data-anchor-polyfill',
+    'data-anchor-polyfill-last-successful',
+  ]) {
+    const id = target.getAttribute(attr);
+    if (id) {
+      target.setAttribute(attr, getNewestFallbackId(target, id));
+    }
+  }
+}
+
 async function applyPositionFallbacks(
   targetSel: string,
   fallbacks: TryBlock[],
+  seq: number,
   useAnimationFrame = false,
 ) {
   if (!fallbacks.length) {
@@ -600,7 +681,7 @@ async function applyPositionFallbacks(
     let checking = false;
     const offsetParent = await getOffsetParent(target);
 
-    autoUpdate(
+    const cleanup = autoUpdate(
       // We're just checking whether the target element overflows, so we don't
       // care about the position of the anchor element in this case. Passing in
       // an empty object instead of a reference element avoids unnecessarily
@@ -626,7 +707,8 @@ async function applyPositionFallbacks(
         // Apply the styles from each fallback block (in order), stopping when
         // we reach one that does not cause the target's margin-box to overflow
         // its offsetParent (containing block).
-        for (const [index, { uuid }] of fallbacks.entries()) {
+        for (const [index, fallback] of fallbacks.entries()) {
+          const uuid = getNewestFallbackId(target, fallback.uuid);
           target.setAttribute('data-anchor-polyfill', uuid);
 
           const overflow = checkOverflow(target, offsetParent);
@@ -644,7 +726,12 @@ async function applyPositionFallbacks(
               'data-anchor-polyfill-last-successful',
             );
             if (lastSuccessful) {
-              target.setAttribute('data-anchor-polyfill', lastSuccessful);
+              // `useNewFallbackIds` already moved this attribute to the newest
+              // id. Map it again as a safeguard.
+              target.setAttribute(
+                'data-anchor-polyfill',
+                getNewestFallbackId(target, lastSuccessful),
+              );
             } else {
               target.removeAttribute('data-anchor-polyfill');
             }
@@ -655,14 +742,57 @@ async function applyPositionFallbacks(
       },
       { animationFrame: useAnimationFrame, layoutShift: false },
     );
+    keepFallbackLoop(target, `selector:${targetSel}`, seq, cleanup);
   }
 }
 
 async function position(rules: AnchorPositions, useAnimationFrame = false) {
-  for (const pos of Object.values(rules)) {
+  const seq = ++lastFallbackRunSeq;
+  // Every fallback of each target in this run
+  const targetFallbacks = new Map<HTMLElement, TryBlock[]>();
+  // The loop key of each generated fallback rule, by its selector
+  const fallbackRuleKeys = new Map<string, string>();
+  for (const [targetSel, pos] of Object.entries(rules)) {
+    if (!pos.fallbacks?.length) continue;
+    for (const fallback of pos.fallbacks) {
+      fallbackRuleKeys.set(
+        getFallbackSelector(fallback.uuid),
+        `rule:${getFallbackName(fallback.uuid)}`,
+      );
+    }
+    const targets: NodeListOf<HTMLElement> =
+      document.querySelectorAll(targetSel);
+    for (const target of targets) {
+      targetFallbacks.set(target, [
+        ...(targetFallbacks.get(target) ?? []),
+        ...pos.fallbacks,
+      ]);
+    }
+  }
+  // Before any `await`, so the newest run writes the ids last.
+  //
+  // This moves a target to fallback rules whose `anchor()` values are not set
+  // yet. The values are set in the first `autoUpdate` call in
+  // `applyAnchorPositions()` below. Every `await` until then resolves on a
+  // microtask, so no frame paints in between. If a real wait (a frame, a timer
+  // or I/O) is added before those values are set, the target will jump: move
+  // this remap after the values are set.
+  for (const [target, fallbacks] of targetFallbacks) {
+    useNewFallbackIds(target, fallbacks);
+  }
+
+  for (const [targetSel, pos] of Object.entries(rules)) {
     // Handle `anchor()` and `anchor-size()` functions and `position-area`
     // properties..
-    await applyAnchorPositions(pos.declarations ?? {}, useAnimationFrame);
+    const fallbackRuleKey = fallbackRuleKeys.get(targetSel);
+    await applyAnchorPositions(
+      pos.declarations ?? {},
+      useAnimationFrame,
+      fallbackRuleKey
+        ? (target, cleanup) =>
+            keepFallbackLoop(target, fallbackRuleKey, seq, cleanup)
+        : undefined,
+    );
   }
 
   for (const [targetSel, position] of Object.entries(rules)) {
@@ -670,6 +800,7 @@ async function position(rules: AnchorPositions, useAnimationFrame = false) {
     await applyPositionFallbacks(
       targetSel,
       position.fallbacks ?? [],
+      seq,
       useAnimationFrame,
     );
   }
