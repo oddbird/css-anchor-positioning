@@ -312,6 +312,25 @@ following features:
 In addition, JS APIs like `CSSPositionTryRule` or `CSS.supports` will not be
 polyfilled.
 
+### SVG and MathML elements
+
+An outer `<svg>` element or a MathML element can be an anchor, but the polyfill
+positions only HTML elements as targets. An outer `<svg>` is an `<svg>` that is
+not inside another `<svg>`. The polyfill ignores a target that is not an HTML
+element. To position an `<svg>` or a MathML element, wrap it in an HTML element
+and make the wrapper the target.
+
+These cases are not supported:
+
+- SVG and MathML elements inside an `<svg>`, such as `<circle>` or `<g>`, cannot
+  be anchors.
+- Browsers with native support accept an anchor inside a `<foreignObject>` only
+  for a target inside the same `<foreignObject>`. The polyfill accepts an HTML
+  element there for any target, and it can position the target in the wrong
+  place. It rejects SVG and MathML elements there for every target.
+- The polyfill does not read a `<style>` element inside an `<svg>`. Put anchor
+  styles in a stylesheet outside the `<svg>`, or in a `style` attribute.
+
 ### Inline styles
 
 Browsers provide some validation for imperatively setting inline styles.

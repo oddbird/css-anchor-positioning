@@ -13,8 +13,8 @@ import { nanoid } from 'nanoid/non-secure';
 import {
   AnchorScopeValue,
   getCSSPropertyValue,
+  getTargetElements,
   type PseudoElement,
-  querySelectorAllRoots,
   type Selector,
 } from './dom.js';
 import {
@@ -68,7 +68,7 @@ type AnchorSelectors = Record<string, Selector[]>;
 
 export interface AnchorFunction {
   targetEl?: HTMLElement | null;
-  anchorEl?: HTMLElement | PseudoElement | null;
+  anchorEl?: Element | PseudoElement | null;
   anchorName?: string;
   anchorSide?: AnchorSide;
   anchorSize?: AnchorSize;
@@ -770,12 +770,12 @@ export async function parseCSS(
     ) {
       // If we're dealing with a `@position-try` block,
       // then the targets are places where that `position-fallback` is used.
-      targets = querySelectorAllRoots(
+      targets = getTargetElements(
         options.roots,
         fallbackTargets[targetSel].join(','),
       );
     } else {
-      targets = querySelectorAllRoots(options.roots, targetSel);
+      targets = getTargetElements(options.roots, targetSel);
     }
     for (const [targetProperty, anchorObjects] of Object.entries(anchorFns) as [
       InsetProperty | SizingProperty,
@@ -838,7 +838,7 @@ export async function parseCSS(
     ([targetSel, positions]) => ({
       targetSel,
       positions,
-      targets: querySelectorAllRoots(options.roots, targetSel),
+      targets: getTargetElements(options.roots, targetSel),
     }),
   );
 

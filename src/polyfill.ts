@@ -6,7 +6,11 @@ import {
 } from '@floating-ui/dom';
 
 import { cascadeCSS } from './cascade.js';
-import { getCSSPropertyValue, getOffsetParent } from './dom.js';
+import {
+  getCSSPropertyValue,
+  getOffsetParent,
+  getTargetElements,
+} from './dom.js';
 import { getFallbackName, getFallbackSelector } from './fallback.js';
 import { fetchCSS } from './fetch.js';
 import {
@@ -675,7 +679,7 @@ async function applyPositionFallbacks(
     return;
   }
 
-  const targets: NodeListOf<HTMLElement> = document.querySelectorAll(targetSel);
+  const targets = getTargetElements([document], targetSel);
 
   for (const target of targets) {
     let checking = false;
@@ -760,9 +764,7 @@ async function position(rules: AnchorPositions, useAnimationFrame = false) {
         `rule:${getFallbackName(fallback.uuid)}`,
       );
     }
-    const targets: NodeListOf<HTMLElement> =
-      document.querySelectorAll(targetSel);
-    for (const target of targets) {
+    for (const target of getTargetElements([document], targetSel)) {
       targetFallbacks.set(target, [
         ...(targetFallbacks.get(target) ?? []),
         ...pos.fallbacks,

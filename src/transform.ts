@@ -29,7 +29,7 @@ const excludeAttributes = [
 
 export function transformCSS(
   styleData: StyleData[],
-  inlineStyles?: Map<HTMLElement, Record<string, string>>,
+  inlineStyles?: Map<Element, Record<string, string>>,
   roots?: AnchorPositioningRoot[],
 ) {
   const updatedStyleData: StyleData[] = [];

@@ -14,7 +14,7 @@ import walk from 'css-tree/walker';
 import { nanoid } from 'nanoid/non-secure';
 
 import { POLYFILLED_STYLE_ATTRIBUTE } from './cascade.js';
-import { getCSSPropertyValue } from './dom.js';
+import { getCSSPropertyValue, getTargetElements } from './dom.js';
 import {
   type AnchorPosition,
   type AnchorPositions,
@@ -183,7 +183,7 @@ export function applyTryTacticsToSelector(
 ) {
   // todo: This currently only uses the styles from the first match. Each
   // element may have different styles and need a separate fallback definition.
-  const el: HTMLElement | null = document.querySelector(selector);
+  const [el] = getTargetElements([document], selector);
   if (el) {
     let rules = getExistingInsetRules(el);
     tactics.forEach((tactic) => {
