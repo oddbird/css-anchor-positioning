@@ -34,10 +34,9 @@ async function load(page: Page) {
 
 async function applyPolyfill(page: Page) {
   await page.evaluate(async () => {
-    const { default: polyfill } = await import(
-      // @ts-expect-error The dev server serves this path.
-      '/src/index-fn.ts'
-    );
+    // The dev server serves the source, so the browser can import it.
+    const src = '/src/index-fn.ts';
+    const { default: polyfill } = await import(src);
     await polyfill();
   });
 }

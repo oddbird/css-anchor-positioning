@@ -405,7 +405,7 @@ test('when multiple anchor elements have the same name and are valid, the last i
     async ([anchorSelector, targetSelector]) => {
       interface Data {
         results: {
-          anchor: HTMLElement | PseudoElement | null;
+          anchor: Element | PseudoElement | null;
         };
         anchorWidth: string | undefined;
         anchorText: string | undefined;
@@ -430,7 +430,7 @@ test('when multiple anchor elements have the same name and are valid, the last i
         validatedData.anchorWidth = anchor.computedStyle.width;
         validatedData.anchorText = anchor.computedStyle.content.slice(1, -1);
       } else {
-        validatedData.anchorWidth = anchor?.style.width;
+        validatedData.anchorWidth = (anchor as HTMLElement | null)?.style.width;
         validatedData.anchorText = anchor?.innerHTML;
       }
 
@@ -500,7 +500,7 @@ test('target anchor element is first element el in tree order.', async ({
     async ([anchorSelector, targetSelector]) => {
       interface Data {
         results: {
-          anchor: HTMLElement | PseudoElement | null;
+          anchor: Element | PseudoElement | null;
         };
         anchorWidth: string | undefined;
         anchorText: string | undefined;

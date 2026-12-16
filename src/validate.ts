@@ -164,11 +164,7 @@ export async function isAcceptableAnchorElement(
   return true;
 }
 
-function getScope(
-  element: Element,
-  anchorName: string,
-  scopeSelector: string,
-) {
+function getScope(element: Element, anchorName: string, scopeSelector: string) {
   // Unlike the real `anchor-scope`, our `--anchor-scope` custom property
   // inherits. We first check that the element matches the scope selector, so we
   // can be guaranteed that the computed value we read was set explicitly, not
