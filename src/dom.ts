@@ -495,7 +495,7 @@ export const boxPlatform: Platform = {
 /**
  * The width and height of the border box of `el`, without transforms.
  */
-function getBorderBoxSize(el: Element) {
+export function getBorderBoxSize(el: Element) {
   const css = getComputedStyle(el);
   const px = (value: string) => parseFloat(value) || 0;
   let width = parseFloat(css.width);
