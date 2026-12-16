@@ -290,6 +290,24 @@ test.describe('with `positionAreaContainingBlock: false`', () => {
     expect(targetBox!.y + targetBox!.height).toBeCloseTo(anchorBox!.y, 0);
   });
 
+  test('centers the border box of an `<svg>` target', async ({ page }) => {
+    await applyPolyfill(page);
+    const section = page.locator('#svg-top-center');
+    const anchor = section.locator('.anchor');
+    const target = section.locator('svg.target');
+
+    await expect(async () => {
+      const anchorBox = await anchor.boundingBox();
+      const targetBox = await target.boundingBox();
+      // The target's border box is centered above the anchor.
+      expect(targetBox!.x + targetBox!.width / 2).toBeCloseTo(
+        anchorBox!.x + anchorBox!.width / 2,
+        0,
+      );
+      expect(targetBox!.y + targetBox!.height).toBeCloseTo(anchorBox!.y, 0);
+    }).toPass();
+  });
+
   test('applies to declarations with different containing blocks', async ({
     page,
   }) => {

@@ -44,9 +44,9 @@ export type BoxElement = HTMLElement | SVGSVGElement;
  * Checks whether an element can generate a CSS box. The browser does not expose
  * boxes, so this approximates the spec: HTML elements and outer `<svg>`
  * elements generate boxes. Elements inside an `<svg>` do not, so an `<svg>`
- * with an SVG parent (such as a `<foreignObject>`) is rejected. Chrome also
- * rejects an HTML element inside a `<foreignObject>` as an anchor, but this
- * function accepts every HTML element. MathML elements also generate boxes,
+ * with an SVG parent is rejected. That includes an `<svg>` that is a child of
+ * a `<foreignObject>`, which Chrome accepts: the polyfill does not support
+ * positioning inside a `<foreignObject>`. MathML elements also generate boxes,
  * but the polyfill does not support them.
  * https://drafts.csswg.org/css-anchor-position-1/#anchor-name
  */
@@ -416,30 +416,19 @@ export function getBoxOffsetParent(el: Element): Element | Window {
 
 /**
  * Floating UI's `platform`, with an offset parent and a size that are correct
- * for `<svg>` elements. `getElementRects()` reads `this.getOffsetParent`, so
- * call it as a method of this object.
+ * for `<svg>` elements. `getElementRects()` reads `this.getOffsetParent` and
+ * `this.getDimensions`, so call it as a method of this object.
  */
 export const boxPlatform: Platform = {
   ...platform,
   getOffsetParent: getBoxOffsetParent,
-  getElementRects(data) {
-    const { floating } = data;
-    const rects = platform.getElementRects.call(this, data);
-    // For an element that is not an `HTMLElement`, Floating UI reads the size
-    // of the floating element from its CSS `width` and `height`, which leave
-    // out padding and borders. Use the border box, as for an `HTMLElement`.
-    const fixFloating = !(floating instanceof HTMLElement);
-    // For an `HTMLElement`, return Floating UI's result as it is: an extra
-    // `await` would delay the first position values (see
-    // `getBoxOffsetParent`).
-    if (!fixFloating) {
-      return rects;
-    }
-    return Promise.resolve(rects).then((result) => ({
-      ...result,
-      floating: { ...result.floating, ...getBorderBoxSize(floating) },
-    }));
-  },
+  // For an element that is not an `HTMLElement`, Floating UI reads the size
+  // from the CSS `width` and `height`, which leave out padding and borders.
+  // Use the border box, as for an `HTMLElement`.
+  getDimensions: (el) =>
+    el instanceof HTMLElement
+      ? platform.getDimensions(el)
+      : getBorderBoxSize(el),
 };
 
 /**
@@ -448,14 +437,8 @@ export const boxPlatform: Platform = {
 export function getBorderBoxSize(el: Element) {
   const css = getComputedStyle(el);
   const px = (value: string) => parseFloat(value) || 0;
-  let width = parseFloat(css.width);
-  let height = parseFloat(css.height);
-  if (Number.isNaN(width) || Number.isNaN(height)) {
-    // The computed size is not a length (for example `auto` on an element
-    // without a box), so fall back to the rendered size.
-    const rect = el.getBoundingClientRect();
-    return { width: rect.width, height: rect.height };
-  }
+  let width = px(css.width);
+  let height = px(css.height);
   if (css.boxSizing !== 'border-box') {
     width +=
       px(css.paddingLeft) +

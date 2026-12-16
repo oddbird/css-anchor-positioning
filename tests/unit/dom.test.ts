@@ -9,7 +9,6 @@ const MATHML_NS = 'http://www.w3.org/1998/Math/MathML';
 
 describe('isBoxElement', () => {
   afterEach(() => {
-    vi.unstubAllGlobals();
     document.body.innerHTML = '';
   });
 
@@ -35,6 +34,8 @@ describe('isBoxElement', () => {
   });
 
   it('rejects an `<svg>` inside a `<foreignObject>`', () => {
+    // Chrome accepts it, but the polyfill does not support positioning inside
+    // a `<foreignObject>`.
     const svg = document.createElementNS(SVG_NS, 'svg');
     const foreignObject = document.createElementNS(SVG_NS, 'foreignObject');
     const innerSvg = document.createElementNS(SVG_NS, 'svg');
@@ -45,10 +46,7 @@ describe('isBoxElement', () => {
   });
 
   it('rejects MathML elements', () => {
-    class MathMLElement extends Element {}
-    vi.stubGlobal('MathMLElement', MathMLElement);
     const math = document.createElementNS(MATHML_NS, 'math');
-    Object.setPrototypeOf(math, MathMLElement.prototype);
 
     expect(isBoxElement(math)).toBe(false);
   });
@@ -124,6 +122,40 @@ describe('getBoxOffsetParent', () => {
 
     expect(getBoxOffsetParent(target)).toBe(host);
   });
+
+  it('follows a slotted target into the shadow tree', () => {
+    document.body.innerHTML =
+      '<div id="host"><svg style="position: absolute"></svg></div>';
+    const host = document.getElementById('host') as HTMLElement;
+    const root = host.attachShadow({ mode: 'open' });
+    root.innerHTML = '<div style="position: relative"><slot></slot></div>';
+    const target = host.querySelector('svg') as Element;
+
+    expect(getBoxOffsetParent(target)).toBe(root.firstElementChild);
+  });
+
+  it('stops at a top-layer ancestor for a fixed target', () => {
+    const hadShowPopover = 'showPopover' in HTMLElement.prototype;
+    if (!hadShowPopover) {
+      Object.defineProperty(HTMLElement.prototype, 'showPopover', {
+        configurable: true,
+        value: () => undefined,
+      });
+    }
+    const target = setup(`
+      <div style="transform: translateX(0)">
+        <div popover><svg id="target" style="position: fixed"></svg></div>
+      </div>
+    `);
+
+    try {
+      expect(getBoxOffsetParent(target)).toBe(window);
+    } finally {
+      if (!hadShowPopover) {
+        delete (HTMLElement.prototype as Partial<HTMLElement>).showPopover;
+      }
+    }
+  });
 });
 
 describe('getBorderBoxSize', () => {
@@ -151,16 +183,5 @@ describe('getBorderBoxSize', () => {
       width: 100,
       height: 50,
     });
-  });
-
-  it('uses the rendered size when the computed size is not a length', () => {
-    document.body.innerHTML = '<svg id="el"></svg>';
-    const el = document.getElementById('el')!;
-    vi.spyOn(el, 'getBoundingClientRect').mockReturnValue({
-      width: 30,
-      height: 20,
-    } as DOMRect);
-
-    expect(getBorderBoxSize(el)).toEqual({ width: 30, height: 20 });
   });
 });
