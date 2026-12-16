@@ -163,7 +163,7 @@ export function applyTryTacticsToSelector(
 ) {
   // todo: This currently only uses the styles from the first match. Each
   // element may have different styles and need a separate fallback definition.
-  const el: HTMLElement | null = document.querySelector(selector);
+  const el = document.querySelector(selector);
   if (el) {
     let rules = getExistingInsetRules(el);
     tactics.forEach((tactic) => {
@@ -185,7 +185,7 @@ export function applyTryTacticsToAtRule(
 
 type InsetRules = Partial<Record<AcceptedPositionTryProperty, string>>;
 
-function getExistingInsetRules(el: HTMLElement) {
+function getExistingInsetRules(el: Element) {
   const rules: InsetRules = {};
   ACCEPTED_POSITION_TRY_PROPERTIES.forEach((prop) => {
     const propVal = getCSSPropertyValue(el, `--${prop}-${INSTANCE_UUID}`);

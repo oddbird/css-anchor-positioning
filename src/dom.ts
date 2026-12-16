@@ -1,4 +1,4 @@
-import { platform, type VirtualElement } from '@floating-ui/dom';
+import { type Platform, platform, type VirtualElement } from '@floating-ui/dom';
 import { nanoid } from 'nanoid/non-secure';
 
 import { SHIFTED_PROPERTIES } from './cascade.js';
@@ -36,6 +36,28 @@ export type AnchorScopeValue =
   (typeof AnchorScopeValue)[keyof typeof AnchorScopeValue];
 
 /**
+ * An element that can generate a CSS box, so it can be an anchor or a target.
+ */
+export type BoxElement = HTMLElement | SVGSVGElement;
+
+/**
+ * Checks whether an element can generate a CSS box. The browser does not expose
+ * boxes, so this approximates the spec: HTML elements and outer `<svg>`
+ * elements generate boxes. Elements inside an `<svg>` do not, so an `<svg>`
+ * with an SVG parent (such as a `<foreignObject>`) is rejected. Chrome also
+ * rejects an HTML element inside a `<foreignObject>` as an anchor, but this
+ * function accepts every HTML element. MathML elements also generate boxes,
+ * but the polyfill does not support them.
+ * https://drafts.csswg.org/css-anchor-position-1/#anchor-name
+ */
+export function isBoxElement(el: Element): el is BoxElement {
+  return (
+    el instanceof HTMLElement ||
+    (el instanceof SVGSVGElement && !(el.parentElement instanceof SVGElement))
+  );
+}
+
+/**
  * Gets the computed value of a CSS property for an element or pseudo-element.
  *
  * Note: properties that are not natively supported are read from the custom
@@ -44,13 +66,10 @@ export type AnchorScopeValue =
  * or a universal `initial` reset on older engines), so this mirrors the
  * (non-inherited) behavior of the properties they stand in for.
  */
-export function getCSSPropertyValue(
-  el: HTMLElement | PseudoElement,
-  prop: string,
-) {
+export function getCSSPropertyValue(el: Element | PseudoElement, prop: string) {
   prop = SHIFTED_PROPERTIES[prop] ?? prop;
   const computedStyle =
-    el instanceof HTMLElement ? getComputedStyle(el) : el.computedStyle;
+    'fakePseudoElement' in el ? el.computedStyle : getComputedStyle(el);
   return computedStyle.getPropertyValue(prop).trim();
 }
 
@@ -59,7 +78,7 @@ export function getCSSPropertyValue(
  * value.
  */
 export function hasStyle(
-  element: HTMLElement | PseudoElement,
+  element: Element | PseudoElement,
   cssProperty: string,
   value: string,
 ) {
@@ -156,21 +175,25 @@ export function getElementsBySelector(
   options: { roots: AnchorPositioningRoot[] },
 ) {
   const { elementPart, pseudoElementPart } = selector;
-  const result: (HTMLElement | PseudoElement)[] = [];
+  const result: (BoxElement | PseudoElement)[] = [];
   const isBefore = pseudoElementPart === '::before';
   const isAfter = pseudoElementPart === '::after';
 
   // Currently we only support `::before` and `::after` pseudo-elements.
   if (pseudoElementPart && !(isBefore || isAfter)) return result;
 
-  const elements = querySelectorAllRoots(options.roots, elementPart);
+  // Only elements that generate a box can be anchors.
+  const elements = querySelectorAllRoots(options.roots, elementPart).filter(
+    isBoxElement,
+  );
 
   if (!pseudoElementPart) {
     result.push(...elements);
     return result;
   }
 
-  for (const element of elements) {
+  // `<svg>` elements do not generate `::before` or `::after`.
+  for (const element of elements.filter((el) => el instanceof HTMLElement)) {
     const { fakePseudoElement, sheet, computedStyle } = createFakePseudoElement(
       element,
       selector,
@@ -226,7 +249,7 @@ export function getElementsBySelector(
  * the element, matching native `anchor-name`.
  */
 export function hasAnchorName(
-  el: PseudoElement | HTMLElement,
+  el: PseudoElement | BoxElement,
   anchorName: string | null,
 ) {
   const computedAnchorName = getCSSPropertyValue(el, 'anchor-name');
@@ -246,7 +269,7 @@ export function hasAnchorName(
  * matching native `anchor-scope`.
  */
 export function hasAnchorScope(
-  el: PseudoElement | HTMLElement,
+  el: PseudoElement | Element,
   anchorName: string,
 ) {
   const computedAnchorScope = getCSSPropertyValue(el, 'anchor-scope');
@@ -256,14 +279,206 @@ export function hasAnchorScope(
   );
 }
 
-export const getOffsetParent = async (el: HTMLElement) => {
-  let offsetParent = await platform.getOffsetParent?.(el);
+// Copied from PR #512 (`src/validate.ts`), which uses the same rules to
+// validate anchors. Whichever of the two PRs merges second keeps one copy here.
+// https://github.com/oddbird/css-anchor-positioning/pull/512
+
+let topLayerPseudoClasses: string | undefined;
+
+/**
+ * The top-layer pseudo-classes that this browser supports, as one selector
+ * list. Older browsers throw on pseudo-classes they do not support.
+ */
+function getTopLayerPseudoClasses() {
+  topLayerPseudoClasses ??= [':modal', ':fullscreen']
+    .filter((pseudoClass) => {
+      try {
+        document.documentElement.matches(pseudoClass);
+        return true;
+      } catch {
+        return false;
+      }
+    })
+    .join(',');
+  return topLayerPseudoClasses;
+}
+
+/**
+ * Whether `el` is an element in the top layer when it renders. A popover
+ * renders only while it is open, and then it is in the top layer. A dialog is
+ * in the top layer only while it is modal, so it counts by its current state.
+ * A browser without popover support (and without a popover polyfill) renders a
+ * `popover` element in the normal flow, so there it does not count.
+ * https://drafts.csswg.org/css-position-4/#top-layer
+ */
+export function isTopLayerElement(el: HTMLElement) {
+  if (el.hasAttribute('popover') && 'showPopover' in HTMLElement.prototype) {
+    return true;
+  }
+  const pseudoClasses = getTopLayerPseudoClasses();
+  return Boolean(pseudoClasses && el.matches(pseudoClasses));
+}
+
+// `will-change` values that make a containing block for all descendants.
+const CONTAINING_BLOCK_WILL_CHANGE = new Set([
+  'transform',
+  'translate',
+  'scale',
+  'rotate',
+  'perspective',
+  'filter',
+  'backdrop-filter',
+  'contain',
+  'offset-path',
+]);
+const CONTAINING_BLOCK_CONTAIN = /paint|layout|strict|content/;
+
+/**
+ * Whether an element with the computed style `css` is the containing block
+ * for all its absolutely positioned descendants, including fixed ones,
+ * whatever its `position` value. Transforms and containment do not apply to
+ * inline boxes.
+ * https://drafts.csswg.org/css-position-3/#fixed-cb
+ */
+export function isContainingBlockForAll(css: CSSStyleDeclaration) {
+  const isSet = (value: string | undefined) =>
+    Boolean(value && value !== 'none');
+  const isInline = css.display === 'inline';
+  return (
+    (!isInline &&
+      (isSet(css.transform) ||
+        isSet(css.translate) ||
+        isSet(css.scale) ||
+        isSet(css.rotate) ||
+        isSet(css.perspective) ||
+        css.transformStyle === 'preserve-3d' ||
+        CONTAINING_BLOCK_CONTAIN.test(css.contain))) ||
+    isSet(css.filter) ||
+    isSet(css.backdropFilter) ||
+    isSet(css.offsetPath) ||
+    css.willChange
+      .split(',')
+      .some((value) => CONTAINING_BLOCK_WILL_CHANGE.has(value.trim())) ||
+    ['auto', 'hidden'].includes(css.contentVisibility)
+  );
+}
+
+/**
+ * Gets the parent of an element in the flat tree: its assigned slot, its parent
+ * element, or the host of its shadow root.
+ */
+function getFlatTreeParent(el: Element) {
+  if (el.assignedSlot) {
+    return el.assignedSlot;
+  }
+  const parent = el.parentNode;
+  return parent instanceof ShadowRoot ? parent.host : el.parentElement;
+}
+
+/**
+ * Gets the offset parent (the containing block) of an element, as Floating
+ * UI's `platform.getOffsetParent()` does. For an element that is not an
+ * `HTMLElement`, Floating UI returns the nearest positioned ancestor. That
+ * ignores `position: fixed`, the top layer, and ancestors that are
+ * containing blocks because of `transform`, `filter` or `contain`, so for
+ * `<svg>` elements we walk the ancestors here. This uses the
+ * spec's rules, not Floating UI's `isContainingBlock()`, which also ignores
+ * `filter` in WebKit. Thus in an older Safari, an HTML target and an `<svg>`
+ * target under the same `filter` ancestor can be measured differently.
+ */
+export function getBoxOffsetParent(el: Element): Element | Window {
+  if (el instanceof HTMLElement) {
+    // Floating UI's `getOffsetParent()` is synchronous, but typed as possibly
+    // async. Keep this function synchronous: the polyfill sets the first
+    // position values before `polyfill()` resolves, and extra `await`s here
+    // would delay them.
+    return platform.getOffsetParent(el) as Element | Window;
+  }
+  const isFixed = getCSSPropertyValue(el, 'position') === 'fixed';
+  let ancestor = getFlatTreeParent(el);
+  while (ancestor && ancestor !== el.ownerDocument.documentElement) {
+    const css = getComputedStyle(ancestor);
+    // An element with `display: contents` generates no box.
+    if (
+      css.display !== 'contents' &&
+      ((!isFixed && css.position !== 'static') || isContainingBlockForAll(css))
+    ) {
+      return ancestor;
+    }
+    // Ancestors of a top-layer element do not affect its descendants.
+    if (ancestor instanceof HTMLElement && isTopLayerElement(ancestor)) {
+      return window;
+    }
+    ancestor = getFlatTreeParent(ancestor);
+  }
+  return window;
+}
+
+/**
+ * Floating UI's `platform`, with an offset parent and a size that are correct
+ * for `<svg>` elements. `getElementRects()` reads `this.getOffsetParent`, so
+ * call it as a method of this object.
+ */
+export const boxPlatform: Platform = {
+  ...platform,
+  getOffsetParent: getBoxOffsetParent,
+  getElementRects(data) {
+    const { floating } = data;
+    const rects = platform.getElementRects.call(this, data);
+    // For an element that is not an `HTMLElement`, Floating UI reads the size
+    // of the floating element from its CSS `width` and `height`, which leave
+    // out padding and borders. Use the border box, as for an `HTMLElement`.
+    const fixFloating = !(floating instanceof HTMLElement);
+    // For an `HTMLElement`, return Floating UI's result as it is: an extra
+    // `await` would delay the first position values (see
+    // `getBoxOffsetParent`).
+    if (!fixFloating) {
+      return rects;
+    }
+    return Promise.resolve(rects).then((result) => ({
+      ...result,
+      floating: { ...result.floating, ...getBorderBoxSize(floating) },
+    }));
+  },
+};
+
+/**
+ * The width and height of the border box of `el`, without transforms.
+ */
+export function getBorderBoxSize(el: Element) {
+  const css = getComputedStyle(el);
+  const px = (value: string) => parseFloat(value) || 0;
+  let width = parseFloat(css.width);
+  let height = parseFloat(css.height);
+  if (Number.isNaN(width) || Number.isNaN(height)) {
+    // The computed size is not a length (for example `auto` on an element
+    // without a box), so fall back to the rendered size.
+    const rect = el.getBoundingClientRect();
+    return { width: rect.width, height: rect.height };
+  }
+  if (css.boxSizing !== 'border-box') {
+    width +=
+      px(css.paddingLeft) +
+      px(css.paddingRight) +
+      px(css.borderLeftWidth) +
+      px(css.borderRightWidth);
+    height +=
+      px(css.paddingTop) +
+      px(css.paddingBottom) +
+      px(css.borderTopWidth) +
+      px(css.borderBottomWidth);
+  }
+  return { width, height };
+}
+
+export const getOffsetParent = async (el: Element) => {
+  let offsetParent: Element | Window | undefined = getBoxOffsetParent(el);
   if (!(await platform.isElement?.(offsetParent))) {
     offsetParent =
       (await platform.getDocumentElement?.(el)) ||
       window.document.documentElement;
   }
-  return offsetParent as HTMLElement;
+  return offsetParent as Element;
 };
 
 /**
@@ -272,7 +487,7 @@ export const getOffsetParent = async (el: HTMLElement) => {
  * matched via `querySelectorAll()` from within the shadow root, so we resolve
  * it manually against the host element.
  */
-function hostMatchesSelector(host: HTMLElement, selector: string): boolean {
+function hostMatchesSelector(host: Element, selector: string): boolean {
   const trimmed = selector.trim();
   if (trimmed === ':host') {
     return true;
@@ -291,13 +506,13 @@ function hostMatchesSelector(host: HTMLElement, selector: string): boolean {
 export const querySelectorAllRoots = (
   roots: AnchorPositioningRoot[],
   selector: string,
-): HTMLElement[] => {
+): Element[] => {
   return roots.flatMap((root) => {
-    const elements = [...root.querySelectorAll(selector)] as HTMLElement[];
+    const elements = [...root.querySelectorAll(selector)];
     // `:host` (and `:host(...)`) selectors don't match via `querySelectorAll()`
     // within a shadow root, so resolve them to the shadow root's host element.
     if (root instanceof ShadowRoot) {
-      const host = root.host as HTMLElement;
+      const host = root.host;
       if (hostMatchesSelector(host, selector)) {
         elements.push(host);
       }

@@ -346,7 +346,7 @@ describe('fetch inline styles from roots', () => {
     ]);
   });
 
-  it('does not collect SVG elements', async () => {
+  it('does not collect elements inside an `<svg>`', async () => {
     document.body.innerHTML = `
       <svg><rect style="width: 10px; anchor-name: --svg" /></svg>
       <div style="anchor-name: --html">HTML</div>
@@ -359,6 +359,21 @@ describe('fetch inline styles from roots', () => {
 
     expect(cssOf(styleData)).toEqual([
       expect.stringContaining('anchor-name: --html'),
+    ]);
+  });
+
+  it('collects an outer `<svg>` element', async () => {
+    document.body.innerHTML = `
+      <svg style="anchor-name: --outer-svg"><rect /></svg>
+    `;
+
+    const styleData = await fetchCSS({
+      roots: [document],
+      positionAreaContainingBlock: true,
+    });
+
+    expect(cssOf(styleData)).toEqual([
+      expect.stringContaining('anchor-name: --outer-svg'),
     ]);
   });
 

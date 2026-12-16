@@ -1,7 +1,7 @@
 import { nanoid } from 'nanoid/non-secure';
 
 import { POLYFILLED_STYLE_ATTRIBUTE, SHIFTED_PROPERTIES } from './cascade.js';
-import { querySelectorAllRoots } from './dom.js';
+import { type BoxElement, isBoxElement, querySelectorAllRoots } from './dom.js';
 import {
   type AnchorPositioningRoot,
   type NormalizedAnchorPositioningPolyfillOptions,
@@ -91,7 +91,7 @@ let inlineAnchorStylesRegex: RegExp | undefined;
  * @param el The element to check.
  * @returns True if the element has inline styles used by the polyfill.
  */
-export function hasInlineAnchorStyles(el: HTMLElement) {
+export function hasInlineAnchorStyles(el: Element) {
   if (!inlineAnchorStylesRegex) {
     // While there is overlap in the terms (`margin` and `margin-block-start`),
     // reducing the list to only the shortest distinct terms doesn't
@@ -132,7 +132,10 @@ function getInlineStyleCandidates({
 
   if (excludeInlineStyles) {
     (elements ?? [])
-      .filter((el) => el instanceof HTMLElement)
+      // Keep every element, so that the descendants of an element without a
+      // box (such as a `<g>` or `<foreignObject>`) are also scanned.
+      // `fetchInlineStyles()` drops the elements without a box.
+      .filter((el) => el instanceof Element)
       .forEach((el) => {
         candidates.add(el);
         addDescendants(el);
@@ -157,8 +160,8 @@ function fetchInlineStyles(
   const elementsWithInlineAnchorStyles = getInlineStyleCandidates(
     options,
   ).filter(
-    (el): el is HTMLElement =>
-      el instanceof HTMLElement && hasInlineAnchorStyles(el),
+    // Only elements that generate a box can be anchors or targets.
+    (el): el is BoxElement => isBoxElement(el) && hasInlineAnchorStyles(el),
   );
   const inlineStyles: Partial<StyleData>[] = [];
 
@@ -207,7 +210,7 @@ function fetchAdoptedStyleSheets(roots: AnchorPositioningRoot[]) {
 export async function fetchCSS(
   options: NormalizedAnchorPositioningPolyfillOptions,
 ): Promise<StyleData[]> {
-  const targetElements: HTMLElement[] =
+  const targetElements: Element[] =
     options.elements ?? querySelectorAllRoots(options.roots, 'link, style');
   const sources: Partial<StyleData>[] = [];
 
