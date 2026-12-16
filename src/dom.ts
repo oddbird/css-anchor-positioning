@@ -44,13 +44,10 @@ export type AnchorScopeValue =
  * or a universal `initial` reset on older engines), so this mirrors the
  * (non-inherited) behavior of the properties they stand in for.
  */
-export function getCSSPropertyValue(
-  el: HTMLElement | PseudoElement,
-  prop: string,
-) {
+export function getCSSPropertyValue(el: Element | PseudoElement, prop: string) {
   prop = SHIFTED_PROPERTIES[prop] ?? prop;
   const computedStyle =
-    el instanceof HTMLElement ? getComputedStyle(el) : el.computedStyle;
+    'fakePseudoElement' in el ? el.computedStyle : getComputedStyle(el);
   return computedStyle.getPropertyValue(prop).trim();
 }
 
@@ -59,7 +56,7 @@ export function getCSSPropertyValue(
  * value.
  */
 export function hasStyle(
-  element: HTMLElement | PseudoElement,
+  element: Element | PseudoElement,
   cssProperty: string,
   value: string,
 ) {
@@ -156,21 +153,24 @@ export function getElementsBySelector(
   options: { roots: AnchorPositioningRoot[] },
 ) {
   const { elementPart, pseudoElementPart } = selector;
-  const result: (HTMLElement | PseudoElement)[] = [];
+  const result: (Element | PseudoElement)[] = [];
   const isBefore = pseudoElementPart === '::before';
   const isAfter = pseudoElementPart === '::after';
 
   // Currently we only support `::before` and `::after` pseudo-elements.
   if (pseudoElementPart && !(isBefore || isAfter)) return result;
 
-  const elements = querySelectorAllRoots(options.roots, elementPart);
+  const elements = querySelectorAllRoots(options.roots, elementPart).filter(
+    isAnchorableElement,
+  );
 
   if (!pseudoElementPart) {
     result.push(...elements);
     return result;
   }
 
-  for (const element of elements) {
+  // Only HTML elements have `::before` and `::after` boxes.
+  for (const element of elements.filter(isHTMLElement)) {
     const { fakePseudoElement, sheet, computedStyle } = createFakePseudoElement(
       element,
       selector,
@@ -226,7 +226,7 @@ export function getElementsBySelector(
  * the element, matching native `anchor-name`.
  */
 export function hasAnchorName(
-  el: PseudoElement | HTMLElement,
+  el: PseudoElement | Element,
   anchorName: string | null,
 ) {
   const computedAnchorName = getCSSPropertyValue(el, 'anchor-name');
@@ -246,7 +246,7 @@ export function hasAnchorName(
  * matching native `anchor-scope`.
  */
 export function hasAnchorScope(
-  el: PseudoElement | HTMLElement,
+  el: PseudoElement | Element,
   anchorName: string,
 ) {
   const computedAnchorScope = getCSSPropertyValue(el, 'anchor-scope');
@@ -291,9 +291,9 @@ function hostMatchesSelector(host: HTMLElement, selector: string): boolean {
 export const querySelectorAllRoots = (
   roots: AnchorPositioningRoot[],
   selector: string,
-): HTMLElement[] => {
+): Element[] => {
   return roots.flatMap((root) => {
-    const elements = [...root.querySelectorAll(selector)] as HTMLElement[];
+    const elements = [...root.querySelectorAll(selector)];
     // `:host` (and `:host(...)`) selectors don't match via `querySelectorAll()`
     // within a shadow root, so resolve them to the shadow root's host element.
     if (root instanceof ShadowRoot) {
@@ -305,3 +305,26 @@ export const querySelectorAllRoots = (
     return elements;
   });
 };
+
+export function isHTMLElement(el: Element): el is HTMLElement {
+  return el instanceof HTMLElement;
+}
+
+/**
+ * Like `querySelectorAllRoots`, but returns only elements that the polyfill
+ * can position. The polyfill positions HTML elements only. An outer `<svg>` or
+ * a MathML element can be an anchor, but not a target.
+ */
+export const getTargetElements = (
+  roots: AnchorPositioningRoot[],
+  selector: string,
+) => querySelectorAllRoots(roots, selector).filter(isHTMLElement);
+
+/**
+ * Checks whether an element can be an anchor. Browsers accept HTML elements,
+ * an outer `<svg>`, and MathML elements, but not the elements inside an
+ * `<svg>`.
+ */
+export function isAnchorableElement(el: Element) {
+  return isHTMLElement(el) || !el.closest('svg *');
+}

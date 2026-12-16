@@ -34,27 +34,27 @@ function isWindow(el: Element | Window | undefined): el is Window {
   return Boolean(el && el === (el as Window).window);
 }
 
-function isFixedPositioned(el: HTMLElement) {
+function isFixedPositioned(el: Element) {
   return hasStyle(el, 'position', 'fixed');
 }
 
-function isAbsolutelyPositioned(el?: HTMLElement | null) {
+function isAbsolutelyPositioned(el?: Element | null) {
   return Boolean(
     el && (isFixedPositioned(el) || hasStyle(el, 'position', 'absolute')),
   );
 }
 
-function precedes(self: HTMLElement, other: HTMLElement) {
+function precedes(self: Element, other: Element) {
   return self.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING;
 }
 
 /** https://drafts.csswg.org/css-display-4/#formatting-context */
-async function getFormattingContext(element: HTMLElement) {
+async function getFormattingContext(element: Element) {
   return await platform.getOffsetParent(element);
 }
 
 /** https://drafts.csswg.org/css-display-4/#containing-block */
-async function getContainingBlock(element: HTMLElement) {
+async function getContainingBlock(element: Element) {
   if (
     !['absolute', 'fixed'].includes(getCSSPropertyValue(element, 'position'))
   ) {
@@ -83,7 +83,7 @@ async function getContainingBlock(element: HTMLElement) {
  * https://drafts.csswg.org/css-anchor-position-1/#acceptable-anchor-element
  */
 export async function isAcceptableAnchorElement(
-  el: HTMLElement,
+  el: Element,
   anchorName: string | null,
   queryEl: HTMLElement,
   scopeSelector: string | null,
@@ -125,12 +125,12 @@ export async function isAcceptableAnchorElement(
       currentCB !== window
     ) {
       anchorCBchain.push(currentCB);
-      currentCB = await getContainingBlock(currentCB as HTMLElement);
+      currentCB = await getContainingBlock(currentCB as Element);
     }
     const lastInChain = anchorCBchain[anchorCBchain.length - 1];
 
     if (
-      lastInChain instanceof HTMLElement &&
+      lastInChain instanceof Element &&
       !(!isAbsolutelyPositioned(lastInChain) || precedes(lastInChain, queryEl))
     ) {
       return false;
@@ -165,7 +165,7 @@ export async function isAcceptableAnchorElement(
 }
 
 function getScope(
-  element: HTMLElement,
+  element: Element,
   anchorName: string,
   scopeSelector: string,
 ) {

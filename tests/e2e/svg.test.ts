@@ -1,0 +1,101 @@
+import { expect, type Page, test } from '@playwright/test';
+
+const html = `<!doctype html>
+<style>
+  body { margin: 8px; position: relative; min-height: 400px; }
+  .target { position: absolute; width: 10px; height: 10px; }
+  #svg { anchor-name: --svg; margin-left: 40px; }
+  #svg-target { position-anchor: --svg; top: anchor(bottom); left: anchor(right); }
+  #svg-area { position-anchor: --svg; position-area: bottom left; margin: 0; }
+  #math { anchor-name: --math; margin-left: 120px; }
+  #math-target { position-anchor: --math; top: anchor(bottom); left: anchor(right); }
+  #circle { anchor-name: --circle; }
+  #circle-target { position-anchor: --circle; top: anchor(bottom, 300px); left: anchor(right, 300px); }
+  #html { anchor-name: --html; display: inline-block; margin-left: 200px; }
+  #svg-as-target { position: absolute; position-anchor: --html; top: anchor(bottom); left: anchor(right); }
+  #html-target { position-anchor: --html; top: anchor(bottom); left: anchor(left); }
+</style>
+<svg id="svg" width="40" height="30"></svg>
+<math id="math"><mi>x</mi></math>
+<svg width="100" height="50"><circle id="circle" cx="20" cy="20" r="10" /></svg>
+<span id="html">HTML</span>
+<svg id="svg-as-target" width="10" height="10"></svg>
+<div class="target" id="svg-target"></div>
+<div class="target" id="svg-area"></div>
+<div class="target" id="math-target"></div>
+<div class="target" id="circle-target"></div>
+<div class="target" id="html-target"></div>
+`;
+
+async function load(page: Page) {
+  await page.goto('/');
+  await page.setContent(html, { waitUntil: 'load' });
+}
+
+async function applyPolyfill(page: Page) {
+  await page.evaluate(async () => {
+    const { default: polyfill } = await import(
+      // @ts-expect-error The dev server serves this path.
+      '/src/index-fn.ts'
+    );
+    await polyfill();
+  });
+}
+
+async function getRect(page: Page, sel: string) {
+  return page
+    .locator(sel)
+    .evaluate((node: Element) => node.getBoundingClientRect().toJSON());
+}
+
+async function expectAt(page: Page, sel: string, top: number, left: number) {
+  await expect
+    .poll(async () => {
+      const rect = await getRect(page, sel);
+      return [rect.top, rect.left].map(Math.round);
+    })
+    .toEqual([top, left].map(Math.round));
+}
+
+test('positions targets against an outer `<svg>` anchor', async ({ page }) => {
+  await load(page);
+  await applyPolyfill(page);
+  const anchor = await getRect(page, '#svg');
+
+  await expectAt(page, '#svg-target', anchor.bottom, anchor.right);
+  await expectAt(page, '#svg-area', anchor.bottom, anchor.left - 10);
+});
+
+test('positions a target against a `<math>` anchor', async ({ page }) => {
+  await load(page);
+  await applyPolyfill(page);
+  const anchor = await getRect(page, '#math');
+
+  await expectAt(page, '#math-target', anchor.bottom, anchor.right);
+});
+
+test('does not use an element inside an `<svg>` as an anchor', async ({
+  page,
+}) => {
+  await load(page);
+  await applyPolyfill(page);
+  const body = await getRect(page, 'body');
+
+  await expectAt(page, '#circle-target', body.top + 300, body.left + 300);
+});
+
+test('skips an `<svg>` target without stopping other targets', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await load(page);
+  const before = await getRect(page, '#svg-as-target');
+
+  await applyPolyfill(page);
+  const anchor = await getRect(page, '#html');
+
+  await expectAt(page, '#html-target', anchor.bottom, anchor.left);
+  await expectAt(page, '#svg-as-target', before.top, before.left);
+  expect(errors).toEqual([]);
+});

@@ -6,7 +6,7 @@ import {
 } from '@floating-ui/dom';
 
 import { cascadeCSS } from './cascade.js';
-import { getCSSPropertyValue, getOffsetParent } from './dom.js';
+import { getCSSPropertyValue, getOffsetParent, isHTMLElement } from './dom.js';
 import { fetchCSS } from './fetch.js';
 import {
   type AnchorFunction,
@@ -594,7 +594,9 @@ async function applyPositionFallbacks(
     return;
   }
 
-  const targets: NodeListOf<HTMLElement> = document.querySelectorAll(targetSel);
+  const targets = [...document.querySelectorAll(targetSel)].filter(
+    isHTMLElement,
+  );
 
   for (const target of targets) {
     let checking = false;

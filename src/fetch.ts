@@ -1,7 +1,7 @@
 import { nanoid } from 'nanoid/non-secure';
 
 import { POLYFILLED_STYLE_ATTRIBUTE, SHIFTED_PROPERTIES } from './cascade.js';
-import { querySelectorAllRoots } from './dom.js';
+import { isHTMLElement, querySelectorAllRoots } from './dom.js';
 import {
   type AnchorPositioningRoot,
   type NormalizedAnchorPositioningPolyfillOptions,
@@ -207,12 +207,12 @@ function fetchAdoptedStyleSheets(roots: AnchorPositioningRoot[]) {
 export async function fetchCSS(
   options: NormalizedAnchorPositioningPolyfillOptions,
 ): Promise<StyleData[]> {
-  const targetElements: HTMLElement[] =
+  const targetElements: Element[] =
     options.elements ?? querySelectorAllRoots(options.roots, 'link, style');
   const sources: Partial<StyleData>[] = [];
 
   targetElements
-    .filter((el) => el instanceof HTMLElement)
+    .filter(isHTMLElement)
     // Skip `<style>` elements the polyfill generated itself (the
     // non-inheritance reset and the position-area mapping styles), so we don't
     // re-collect and re-process our own output on subsequent runs.
