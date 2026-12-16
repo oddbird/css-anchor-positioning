@@ -2,6 +2,7 @@ import type * as csstree from 'css-tree';
 
 import {
   applyTryTacticsToSelector,
+  getFallbackName,
   getPositionTryDeclaration,
   parsePositionFallbacks,
 } from '../../src/fallback.js';
@@ -457,5 +458,100 @@ describe('fallback', () => {
         bottom: 'revert',
       });
     });
+
+    it('puts fallback rules for inline styles in a generated style', () => {
+      document.head.replaceChildren();
+      document.body.innerHTML = `<div data-has-inline-styles="abc"></div>`;
+      const el = document.body.firstElementChild as HTMLElement;
+      const inlineCSS =
+        '[data-has-inline-styles="abc"] { position-try-fallbacks: --up }';
+      const styleData: StyleData[] = [
+        { css: '@position-try --up { top: auto; bottom: anchor(top); }' },
+        { el, css: inlineCSS },
+      ];
+
+      parsePositionFallbacks(styleData);
+
+      // The inline styles are not changed.
+      expect(styleData[1].css).toBe(inlineCSS);
+      // The rule goes into new style data for a generated `<style>`, which is
+      // only added to the DOM when it is written.
+      expect(styleData).toHaveLength(3);
+      expect(styleData[2].css).toMatch(
+        /^\[data-anchor-polyfill="--up-try-[\w-]{12}"\]\{/,
+      );
+      expect(styleData[2].container).toBe(document.head);
+      expect(styleData[2].el?.isConnected).toBe(false);
+    });
+
+    it('skips fallback rules for inline styles outside a document', () => {
+      const el = document.createElement('div');
+      el.setAttribute('data-has-inline-styles', 'abc');
+      const inlineCSS =
+        '[data-has-inline-styles="abc"] { position-try-fallbacks: --up }';
+      const styleData: StyleData[] = [
+        { css: '@position-try --up { top: auto; bottom: anchor(top); }' },
+        { el, css: inlineCSS },
+      ];
+
+      parsePositionFallbacks(styleData);
+
+      expect(styleData[1].css).toBe(inlineCSS);
+      expect(styleData).toHaveLength(2);
+    });
   });
+});
+
+describe('getFallbackName', () => {
+  it.each([
+    ['--a-try-AbCdEf_-1234', '--a'],
+    ['--a-try-b-try-AbCdEf_-1234', '--a-try-b'],
+    ['.t-flip-block-try-AbCdEf_-1234', '.t-flip-block'],
+    ['.t---good-flip-inline-try-AbCdEf_-1234', '.t---good-flip-inline'],
+  ])('gets the name in %s', (id, name) => {
+    expect(getFallbackName(id)).toBe(name);
+  });
+
+  it('gets the name of a generated id', () => {
+    const { validPositions } = parsePositionFallbacks([
+      {
+        css: `
+          @position-try --a-try-b { top: 0; }
+          .t { position-try-fallbacks: --a-try-b; }
+        `,
+      },
+    ]);
+    const [fallback] = validPositions['.t'].fallbacks!;
+    expect(getFallbackName(fallback.uuid)).toBe('--a-try-b');
+  });
+});
+
+describe('parsePositionFallbacks with a repeated fallback name', () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  it.each(['flip-block', '--a flip-block'])(
+    'gives `%s` one id with a generated rule',
+    (fallback) => {
+      document.body.innerHTML = '<div class="t"></div>';
+      const rule = `.t { bottom: 0; position-try-fallbacks: ${fallback}; }`;
+      const styleData: StyleData[] = [
+        {
+          css: `
+            @position-try --a { top: 0; }
+            ${rule}
+            @media (min-width: 1px) { ${rule} }
+          `,
+        },
+      ];
+      const { validPositions } = parsePositionFallbacks(styleData);
+      const ids = new Set(
+        validPositions['.t'].fallbacks!.map((fallback) => fallback.uuid),
+      );
+      expect(ids.size).toBe(1);
+      const [id] = ids;
+      expect(styleData[0].css).toContain(`[data-anchor-polyfill="${id}"]`);
+    },
+  );
 });

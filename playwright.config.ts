@@ -1,4 +1,5 @@
 export default {
+  testDir: './tests/e2e',
   timeout: process.env.CI ? undefined : 10 * 1000, // Max execution time of any single test
   expect: {
     timeout: 10 * 1000, // Max execution time of single expect() calls
