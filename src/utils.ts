@@ -24,7 +24,9 @@ export const INSTANCE_UUID = nanoid();
  *
  * Not included in the store in parse.ts, as it has a different lifecycle.
  */
-export const cssParseErrors = new Set() as Set<SyntaxParseError>;
+export const cssParseErrors = new Set() as Set<
+  Pick<SyntaxParseError, 'formattedMessage'>
+>;
 
 export interface DeclarationWithValue extends Declaration {
   value: Value;
@@ -42,8 +44,18 @@ export function getAST(cssText: string, captureErrors = false) {
   return parse(cssText, {
     parseAtrulePrelude: false,
     parseCustomProperty: true,
-    onParseError: (err) => {
-      if (captureErrors) cssParseErrors.add(err);
+    onParseError: (err, fallbackNode) => {
+      if (!captureErrors) return;
+      // css-tree builds `formattedMessage` with `padStart` (Chrome 57) when it
+      // creates the error. In older browsers that throws a `TypeError`, and
+      // css-tree passes the `TypeError` here in place of its own error.
+      cssParseErrors.add(
+        typeof err.formattedMessage === 'string'
+          ? err
+          : {
+              formattedMessage: `Parse error near: ${generate(fallbackNode)}`,
+            },
+      );
     },
   });
 }
@@ -333,13 +345,8 @@ export function reportParseErrorsOnFailure() {
       }.`,
     );
     cssParseErrors.forEach((err) => {
-      // css-tree's `formattedMessage` uses `padStart`, which needs Chrome 57.
-      const message =
-        'padStart' in String.prototype
-          ? err.formattedMessage
-          : `Parse error: ${err.message} (line ${err.line}, column ${err.column})`;
       // eslint-disable-next-line no-console
-      console.warn(message);
+      console.warn(err.formattedMessage);
     });
     // eslint-disable-next-line no-console
     console.groupEnd();

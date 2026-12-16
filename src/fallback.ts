@@ -361,8 +361,10 @@ const getValueAST = (property: string, val: string) => {
 let revertKeyword: 'revert' | 'initial' | undefined;
 
 // `revert` needs Chrome 84 and Firefox 67. Older browsers drop the declaration,
-// so a flipped element would keep both insets. `initial` gives the same result
-// for the insets, sizes and self-alignment that a try tactic changes.
+// so a flipped element would keep both insets. `initial` is the closest value
+// they support. It differs from `revert` only where the browser's default
+// styles set an inset or margin, for example the margins of `<p>` or the
+// `auto` margins of `<dialog>`.
 function getRevertKeyword() {
   revertKeyword ??=
     typeof CSS === 'undefined' ||

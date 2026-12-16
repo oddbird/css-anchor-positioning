@@ -501,7 +501,7 @@ describe('fallback', () => {
   });
 });
 
-describe('applyTryTacticsToSelector without `revert` support', () => {
+describe('applyTryTacticsToSelector and `revert` support', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.resetModules();
@@ -517,5 +517,18 @@ describe('applyTryTacticsToSelector without `revert` support', () => {
     expect(
       fallback.applyTryTacticsToSelector('#ref', ['flip-block']),
     ).toMatchObject({ top: '12px', bottom: 'initial' });
+  });
+
+  it('resets the original inset with `revert` when supported', async () => {
+    const supports = vi.fn(() => true);
+    vi.stubGlobal('CSS', { ...window.CSS, supports });
+    vi.resetModules();
+    const fallback = await import('../../src/fallback.js');
+    const utils = await import('../../src/utils.js');
+    document.body.innerHTML = `<div id="ref" style="--bottom-${utils.INSTANCE_UUID}:12px">Test</div>`;
+    expect(
+      fallback.applyTryTacticsToSelector('#ref', ['flip-block']),
+    ).toMatchObject({ top: '12px', bottom: 'revert' });
+    expect(supports).toHaveBeenCalledWith('top', 'revert');
   });
 });
