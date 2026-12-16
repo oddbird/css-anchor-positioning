@@ -311,6 +311,58 @@ test('applies `@position-try` fallback for a fixed-positioned target', async ({
   expect(target.bottom).toBeLessThanOrEqual(anchor.top + 1);
 });
 
+test('applies inline `position-try-fallbacks`', async ({ page }) => {
+  // Each anchor sits near the bottom of the viewport, so the base position
+  // (below the anchor) overflows and each fallback (above the anchor) should
+  // be applied. One target uses a try tactic and one uses `@position-try`.
+  await page.evaluate(() => {
+    const style = document.createElement('style');
+    style.textContent = `
+      @position-try --inline-up {
+        top: revert;
+        bottom: anchor(top);
+      }
+    `;
+    document.head.append(style);
+    const shared = 'position: fixed; width: 100px; height: 100px;';
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      `
+      <div id="inline-flip-anchor" style="anchor-name: --inline-flip;
+        position: fixed; top: 90vh; left: 50px; width: 100px; height: 20px">
+      </div>
+      <div id="inline-flip-target" style="${shared}
+        position-anchor: --inline-flip; top: anchor(bottom);
+        left: anchor(left); position-try-fallbacks: flip-block"></div>
+      <div id="inline-up-anchor" style="anchor-name: --inline-up;
+        position: fixed; top: 90vh; left: 200px; width: 100px; height: 20px">
+      </div>
+      <div id="inline-up-target" style="${shared}
+        position-anchor: --inline-up; top: anchor(bottom);
+        left: anchor(left); position-try-fallbacks: --inline-up"></div>
+      `,
+    );
+  });
+
+  await applyPolyfill(page);
+
+  for (const name of ['inline-flip', 'inline-up']) {
+    const { anchor, target } = await page.evaluate((n) => {
+      const anchorEl = document.getElementById(`${n}-anchor`)!;
+      const targetEl = document.getElementById(`${n}-target`)!;
+      return {
+        anchor: anchorEl.getBoundingClientRect(),
+        target: targetEl.getBoundingClientRect(),
+      };
+    }, name);
+
+    // `left: anchor(left)` only holds if `anchor()` resolved.
+    expect(target.left).toBeCloseTo(anchor.left, 0);
+    // The fallback flips the target above its anchor.
+    expect(target.bottom).toBeCloseTo(anchor.top, 0);
+  }
+});
+
 test('applies manual polyfill', async ({ page }) => {
   const applyButton = page.locator('#apply-polyfill-manually');
   await applyButton.click();

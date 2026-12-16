@@ -17,7 +17,11 @@ import {
   querySelectorAllRoots,
   type Selector,
 } from './dom.js';
-import { parsePositionFallbacks, type PositionTryOrder } from './fallback.js';
+import {
+  isPositionTryAtRule,
+  parsePositionFallbacks,
+  type PositionTryOrder,
+} from './fallback.js';
 import type {
   AnchorPositioningRoot,
   NormalizedAnchorPositioningPolyfillOptions,
@@ -53,6 +57,7 @@ import {
   getRootStyleContainer,
   getSelectors,
   isAnchorFunction,
+  isShadowRoot,
   type StyleData,
 } from './utils.js';
 import { validatedForPositioning } from './validate.js';
@@ -328,7 +333,7 @@ async function getAnchorEl(
   const targetRoot = targetEl?.getRootNode();
   if (
     anchorNameFromOwnTree &&
-    (targetRoot instanceof Document || targetRoot instanceof ShadowRoot) &&
+    (targetRoot instanceof Document || isShadowRoot(targetRoot)) &&
     !roots.includes(targetRoot)
   ) {
     roots = [...roots, targetRoot];
@@ -378,23 +383,30 @@ export async function parseCSS(
         }
       }
 
-      // Parse `anchor()` function
-      const {
-        prop,
-        data,
-        changed: updated,
-      } = getAnchorFunctionData(node, this.declaration);
-      if (prop && data && selectors.length) {
-        // This will override earlier declarations
-        // with the same exact rule selector
-        // *and* the same exact declaration property:
-        // (e.g. multiple `top: anchor(...)` declarations
-        // for the same `.foo {...}` selector)
-        for (const { selector } of selectors) {
-          anchorFunctions[selector] = {
-            ...anchorFunctions[selector],
-            [prop]: [...(anchorFunctions[selector]?.[prop] ?? []), data],
-          };
+      // Parse `anchor()` function. Skip `@position-try` blocks: each run copies
+      // them into generated rules, so they must keep `anchor()`. See
+      // https://github.com/oddbird/css-anchor-positioning/issues/496.
+      if (!(this.atrule && isPositionTryAtRule(this.atrule))) {
+        const {
+          prop,
+          data,
+          changed: updated,
+        } = getAnchorFunctionData(node, this.declaration);
+        if (prop && data && selectors.length) {
+          // This will override earlier declarations
+          // with the same exact rule selector
+          // *and* the same exact declaration property:
+          // (e.g. multiple `top: anchor(...)` declarations
+          // for the same `.foo {...}` selector)
+          for (const { selector } of selectors) {
+            anchorFunctions[selector] = {
+              ...anchorFunctions[selector],
+              [prop]: [...(anchorFunctions[selector]?.[prop] ?? []), data],
+            };
+          }
+        }
+        if (updated) {
+          changed = true;
         }
       }
 
@@ -415,7 +427,7 @@ export async function parseCSS(
           }
         }
       }
-      if (updated || positionAreaDeclaration) {
+      if (positionAreaDeclaration) {
         changed = true;
       }
     });
