@@ -851,11 +851,14 @@ export async function parseCSS(
       // only targets with containing-block-dependent styles; otherwise the
       // option value is used directly.
       // The wrapper is an HTML element, so it can only replace the target in
-      // an HTML parent (or a shadow root). In other parents, such as a
-      // `<math>` element, the target is positioned without a wrapper.
+      // a parent that can hold HTML: an HTML element, a `<foreignObject>` or
+      // a shadow root. In other parents, such as a `<math>` element, the
+      // target is positioned without a wrapper.
       const parent = targetEl.parentNode;
       const canWrap =
-        !(parent instanceof Element) || parent instanceof HTMLElement;
+        !(parent instanceof Element) ||
+        parent instanceof HTMLElement ||
+        (parent instanceof SVGElement && parent.localName === 'foreignObject');
       const needsWrapper =
         canWrap &&
         (positionAreaContainingBlock === 'auto'

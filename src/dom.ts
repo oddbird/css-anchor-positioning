@@ -44,23 +44,29 @@ export type BoxElement = HTMLElement | SVGSVGElement | MathMLElement;
  * Checks whether an element can generate a CSS box. The browser does not expose
  * boxes, so this approximates the spec: HTML elements, outer `<svg>` elements
  * and MathML elements generate boxes. Elements inside an `<svg>` do not, so an
- * `<svg>` or MathML element with an SVG parent (such as a `<foreignObject>`) is
- * rejected. Chrome also rejects an HTML element inside a `<foreignObject>` as
- * an anchor, but this function accepts every HTML element.
+ * `<svg>` with an SVG parent (such as a `<foreignObject>`) is rejected. So is a
+ * MathML element in a `<math>` element with an SVG parent, as in Chrome.
+ * Chrome also rejects an HTML element inside a `<foreignObject>` as an anchor,
+ * but this function accepts every HTML element.
  * https://drafts.csswg.org/css-anchor-position-1/#anchor-name
  */
 export function isBoxElement(el: Element): el is BoxElement {
   if (el instanceof HTMLElement) {
     return true;
   }
-  if (el.parentElement instanceof SVGElement) {
+  if (el instanceof SVGSVGElement) {
+    return !(el.parentElement instanceof SVGElement);
+  }
+  // `MathMLElement` is not defined in older browsers or in jsdom.
+  if (typeof MathMLElement === 'undefined' || !(el instanceof MathMLElement)) {
     return false;
   }
-  return (
-    el instanceof SVGSVGElement ||
-    // `MathMLElement` is not defined in older browsers or in jsdom.
-    (typeof MathMLElement !== 'undefined' && el instanceof MathMLElement)
-  );
+  // Find the parent of the outermost MathML element.
+  let parent = el.parentElement;
+  while (parent instanceof MathMLElement) {
+    parent = parent.parentElement;
+  }
+  return !(parent instanceof SVGElement);
 }
 
 /**

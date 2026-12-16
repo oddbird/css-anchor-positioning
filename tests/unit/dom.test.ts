@@ -49,6 +49,25 @@ describe('isBoxElement', () => {
     expect(isBoxElement(math)).toBe(true);
   });
 
+  it('rejects MathML elements in a `<math>` inside a `<foreignObject>`', () => {
+    class MathMLElement extends Element {}
+    vi.stubGlobal('MathMLElement', MathMLElement);
+    const foreignObject = document.createElementNS(SVG_NS, 'foreignObject');
+    const math = document.createElementNS(MATHML_NS, 'math');
+    const mrow = document.createElementNS(MATHML_NS, 'mrow');
+    const mi = document.createElementNS(MATHML_NS, 'mi');
+    [math, mrow, mi].forEach((el) =>
+      Object.setPrototypeOf(el, MathMLElement.prototype),
+    );
+    mrow.append(mi);
+    math.append(mrow);
+    foreignObject.append(math);
+
+    expect(isBoxElement(math)).toBe(false);
+    expect(isBoxElement(mrow)).toBe(false);
+    expect(isBoxElement(mi)).toBe(false);
+  });
+
   it('rejects other elements when `MathMLElement` is not defined', () => {
     vi.stubGlobal('MathMLElement', undefined);
     const math = document.createElementNS(MATHML_NS, 'math');
