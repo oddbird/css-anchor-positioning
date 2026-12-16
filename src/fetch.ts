@@ -131,15 +131,10 @@ function getInlineStyleCandidates({
   };
 
   if (excludeInlineStyles) {
-    (elements ?? [])
-      // Keep every element, so that the descendants of an element without a
-      // box (such as a `<g>` or `<foreignObject>`) are also scanned.
-      // `fetchInlineStyles()` drops the elements without a box.
-      .filter((el) => el instanceof Element)
-      .forEach((el) => {
-        candidates.add(el);
-        addDescendants(el);
-      });
+    (elements ?? []).filter(isBoxElement).forEach((el) => {
+      candidates.add(el);
+      addDescendants(el);
+    });
   } else {
     addDescendants(document);
     // Roots in the document were covered by the scan above.
