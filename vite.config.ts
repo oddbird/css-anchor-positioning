@@ -3,8 +3,8 @@ import { resolve } from 'path';
 import { bundleStats } from 'rollup-plugin-bundle-stats';
 import { defineConfig } from 'vitest/config';
 
-// `BUILD_MIN` adds a minified ES build (`*.min.js`) for CDN users. The
-// default ES build stays readable for bundler users.
+// Vite's lib ES output keeps whitespace. `BUILD_MIN` adds a fully minified ES
+// build (`*.min.js`) for CDN users.
 const min = process.env.BUILD_MIN ? '.min' : '';
 
 export default defineConfig({
