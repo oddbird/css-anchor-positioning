@@ -322,10 +322,11 @@ elements can be anchors and targets for `anchor()`, `anchor-size()`,
 These cases are not supported:
 
 - Elements inside an `<svg>`, such as `<circle>` or `<g>`, do not generate a CSS
-  box, so they cannot be anchors or targets. This also applies to an `<svg>`
-  inside a `<foreignObject>`, which matches native behavior.
-- The polyfill accepts an HTML element inside a `<foreignObject>` as an anchor.
-  Chrome does not.
+  box, so they cannot be anchors or targets.
+- Anchors and targets inside a `<foreignObject>` are not supported. The
+  polyfill ignores an `<svg>` that is a child of a `<foreignObject>`. It
+  positions an HTML element there, but browsers use the `<foreignObject>` as a
+  containing block, and the polyfill does not, so the position can be wrong.
 - The polyfill ignores `::before` and `::after` anchors on `<svg>` elements,
   because these elements do not generate those pseudo-elements.
 - MathML elements cannot be anchors or targets, but browsers with native
