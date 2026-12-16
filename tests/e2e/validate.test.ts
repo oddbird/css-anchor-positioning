@@ -11,8 +11,9 @@ interface LocalWindow extends Window {
   validatedForPositioning: typeof validatedForPositioning;
 }
 
-async function buildPage(browser: Browser) {
+async function buildPage(browser: Browser, initScript?: () => void) {
   const page = await browser.newPage();
+  if (initScript) await page.addInitScript(initScript);
   await page.goto('/');
   await page.addScriptTag({
     type: 'module',
@@ -51,6 +52,18 @@ const anchorSelector = {
   elementPart: '#my-anchor-positioning',
 } satisfies Selector;
 const targetSelector = '#my-target-positioning';
+
+// Without native popover support, a popover is not in the top layer, also with
+// the popover polyfill that `index.html` loads. Playwright's WebKit and Firefox
+// have no native popover support.
+async function skipWithoutNativePopover(page: Page, html: string) {
+  if (!html.includes('popover')) return;
+  const native = await page.evaluate(() =>
+    CSS.supports('selector(:popover-open)'),
+  );
+  if (!native) await page.close();
+  test.skip(!native, 'This browser has no native popover support');
+}
 
 async function callValidFunction(page: Page) {
   try {
@@ -715,12 +728,38 @@ test.describe('containing block', () => {
   for (const { name, html, valid } of cases) {
     test(name, async ({ browser }) => {
       const page = await buildPage(browser);
+      await skipWithoutNativePopover(page, html);
       await page.setContent(html, { waitUntil: 'load' });
       const result = await callValidFunction(page);
       await page.close();
       expect(result).toBe(valid);
     });
   }
+});
+
+// A popover polyfill gives a popover `position: fixed`, but it does not put it
+// in the top layer, so a transformed ancestor stays its containing block.
+test('a popover target without native popover support is not in the top layer', async ({
+  browser,
+}) => {
+  const page = await buildPage(browser, () => {
+    const supports = CSS.supports.bind(CSS);
+    CSS.supports = ((...args: [string, string?]) =>
+      args[0] === 'selector(:popover-open)'
+        ? false
+        : supports(...(args as [string]))) as typeof CSS.supports;
+  });
+  await page.setContent(
+    `
+      <div style="transform: translateX(1px)">
+        <div id="my-target-positioning" popover style="position: fixed"></div>
+      </div>
+      <div id="my-anchor-positioning"></div>`,
+    { waitUntil: 'load' },
+  );
+  const result = await callValidFunction(page);
+  await page.close();
+  expect(result).toBe(false);
 });
 
 // A popover is in the top layer whenever it renders, so it counts as a
@@ -822,6 +861,7 @@ test.describe('top layer order', () => {
   for (const { name, html, valid } of cases) {
     test(name, async ({ browser }) => {
       const page = await buildPage(browser);
+      await skipWithoutNativePopover(page, html);
       await page.setContent(html, { waitUntil: 'load' });
       const result = await callValidFunction(page);
       await page.close();

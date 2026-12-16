@@ -75,16 +75,32 @@ function getTopLayerPseudoClasses() {
   return topLayerPseudoClasses;
 }
 
+let nativePopover: boolean | undefined;
+
+/**
+ * Whether this browser supports popovers natively. A popover polyfill adds
+ * `showPopover()` and patches `matches()`, but it cannot patch the CSS parser
+ * behind `CSS.supports()`.
+ */
+function hasNativePopover() {
+  nativePopover ??=
+    typeof CSS !== 'undefined' &&
+    typeof CSS.supports === 'function' &&
+    CSS.supports('selector(:popover-open)');
+  return nativePopover;
+}
+
 /**
  * Whether `el` is an element in the top layer when it renders. A popover
  * renders only while it is open, and then it is in the top layer. A dialog is
  * in the top layer only while it is modal, so it counts by its current state.
- * A browser without popover support (and without a popover polyfill) renders a
- * `popover` element in the normal flow, so there it does not count.
+ * A browser without native popover support renders a `popover` element in the
+ * normal flow, so there it does not count. A popover polyfill only gives the
+ * element `position: fixed`, so a polyfilled popover does not count either.
  * https://drafts.csswg.org/css-position-4/#top-layer
  */
 function isTopLayerElement(el: HTMLElement) {
-  if (el.hasAttribute('popover') && 'showPopover' in HTMLElement.prototype) {
+  if (el.hasAttribute('popover') && hasNativePopover()) {
     return true;
   }
   const pseudoClasses = getTopLayerPseudoClasses();

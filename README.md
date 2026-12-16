@@ -269,8 +269,8 @@ following features:
     element counts as higher than the one around it. Otherwise, an anchor in a
     different top layer from its target counts as lower, so the target can use
     it (see https://github.com/oddbird/css-anchor-positioning/issues/95)
-  - In a browser without popover support, a `popover` element does not count
-    as a top-layer element
+  - In a browser without native popover support, a `popover` element does not
+    count as a top-layer element, also if a popover polyfill is loaded
 - vertical/rtl writing-modes for anchor functions (partial support)
 - implicit anchors or the `position-anchor: auto` keyword (pending resolution of
   https://github.com/whatwg/html/pull/9144)
