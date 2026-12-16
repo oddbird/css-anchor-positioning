@@ -770,6 +770,13 @@ async function position(rules: AnchorPositions, useAnimationFrame = false) {
     }
   }
   // Before any `await`, so the newest run writes the ids last.
+  //
+  // This moves a target to fallback rules whose `anchor()` values are not set
+  // yet. The values are set in the first `autoUpdate` call in
+  // `applyAnchorPositions()` below. Every `await` until then resolves on a
+  // microtask, so no frame paints in between. If a real wait (a frame, a timer
+  // or I/O) is added before those values are set, the target will jump: move
+  // this remap after the values are set.
   for (const [target, fallbacks] of targetFallbacks) {
     useNewFallbackIds(target, fallbacks);
   }
