@@ -467,3 +467,61 @@ test.describe('with `positionAreaContainingBlock: auto`', () => {
     );
   });
 });
+
+test('applies `position-area` to an outer `<svg>`', async ({ page }) => {
+  await applyPolyfill(page);
+  const section = page.locator('#svg-right');
+  const anchor = section.locator('.anchor');
+  const target = section.locator('svg.target');
+
+  await expect(async () => {
+    const anchorBox = await anchor.boundingBox();
+    const targetBox = await target.boundingBox();
+    // Target left should be aligned with anchor right
+    expect(targetBox!.x).toBeCloseTo(anchorBox!.x + anchorBox!.width, 0);
+  }).toPass();
+});
+
+test('applies `position-area` to a `<math>` element', async ({ page }) => {
+  await applyPolyfill(page);
+  const section = page.locator('#math-bottom');
+  const anchor = section.locator('.anchor');
+  const target = section.locator('math.target');
+
+  await expect(async () => {
+    const anchorBox = await anchor.boundingBox();
+    const targetBox = await target.boundingBox();
+    // Target top should be aligned with anchor bottom
+    expect(targetBox!.y).toBeCloseTo(anchorBox!.y + anchorBox!.height, 0);
+  }).toPass();
+});
+
+test('applies `position-area` to a MathML child without a wrapper', async ({
+  page,
+  browserName,
+}) => {
+  // WebKit 17.4 and Firefox 124 (Playwright 1.43.1) ignore `top` and `left`
+  // on an absolutely positioned MathML child.
+  test.skip(
+    browserName !== 'chromium',
+    'This browser does not position MathML child elements',
+  );
+  await applyPolyfill(page);
+  const section = page.locator('#mi-bottom');
+  const anchor = section.locator('.anchor');
+  const target = section.locator('mi.target');
+
+  // A wrapper element inside `<math>` would break the markup.
+  await expect(section.locator('POLYFILL-POSITION-AREA')).toHaveCount(0);
+  await expect(async () => {
+    const anchorBox = await anchor.boundingBox();
+    const targetBox = await target.boundingBox();
+    // Target top should be aligned with anchor bottom
+    expect(targetBox!.y).toBeCloseTo(anchorBox!.y + anchorBox!.height, 0);
+    // The target (with its padding and border) is centered on the anchor.
+    expect(targetBox!.x + targetBox!.width / 2).toBeCloseTo(
+      anchorBox!.x + anchorBox!.width / 2,
+      0,
+    );
+  }).toPass();
+});

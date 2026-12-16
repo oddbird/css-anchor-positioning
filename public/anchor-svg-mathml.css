@@ -1,0 +1,197 @@
+#my-anchor-svg {
+  anchor-name: --my-anchor-svg;
+  fill: var(--brand-blue);
+}
+
+#my-anchor-svg-circle {
+  anchor-name: --my-anchor-svg-inner;
+}
+
+#my-target-svg {
+  position: absolute;
+  top: anchor(--my-anchor-svg bottom);
+  left: anchor(--my-anchor-svg right);
+}
+
+#my-target-svg-inner {
+  position: absolute;
+  position-anchor: --my-anchor-svg-inner;
+  top: anchor(bottom, 0);
+  right: anchor(left, 0);
+}
+
+#my-target-svg-rect {
+  position: absolute;
+  top: anchor(--my-anchor-svg bottom);
+  left: anchor(--my-anchor-svg right);
+  fill: var(--brand-orange);
+}
+
+#my-anchor-svg-target {
+  anchor-name: --my-anchor-svg-target;
+}
+
+#my-target-svg-positioned {
+  position: absolute;
+  top: anchor(--my-anchor-svg-target bottom);
+  left: anchor(--my-anchor-svg-target right);
+  fill: var(--brand-orange);
+}
+
+#my-target-svg-size {
+  position: absolute;
+  position-anchor: --my-anchor-svg-target;
+  top: anchor(bottom);
+  left: anchor(left);
+  width: anchor-size(width);
+  fill: var(--brand-pink);
+}
+
+#my-anchor-svg-flip {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  anchor-name: --my-anchor-svg-flip;
+}
+
+#my-target-svg-flip {
+  position: absolute;
+  position-anchor: --my-anchor-svg-flip;
+  bottom: anchor(top);
+  left: anchor(left);
+  position-try-fallbacks: flip-block;
+  fill: var(--brand-orange);
+}
+
+#svg-containing-block .transformed {
+  transform: translateX(0);
+}
+
+#my-anchor-svg-transform {
+  anchor-name: --my-anchor-svg-transform;
+}
+
+#my-target-svg-transform {
+  position: absolute;
+  position-anchor: --my-anchor-svg-transform;
+  top: anchor(bottom);
+  left: anchor(right);
+  fill: var(--brand-orange);
+}
+
+#my-target-svg-end {
+  position: absolute;
+  position-anchor: --my-anchor-svg-transform;
+  right: anchor(left);
+  bottom: anchor(top);
+  fill: var(--brand-pink);
+}
+
+#my-anchor-svg-fixed {
+  anchor-name: --my-anchor-svg-fixed;
+}
+
+#my-target-svg-fixed {
+  position: fixed;
+  position-anchor: --my-anchor-svg-fixed;
+  top: anchor(bottom);
+  left: anchor(right);
+  fill: var(--brand-orange);
+}
+
+#my-anchor-mi {
+  anchor-name: --my-anchor-mi;
+}
+
+#my-target-of-mi {
+  position: absolute;
+  position-anchor: --my-anchor-mi;
+  top: anchor(bottom);
+  left: anchor(right);
+}
+
+#my-anchor-for-mathml {
+  anchor-name: --my-anchor-for-mathml;
+}
+
+#my-target-math-element {
+  position: absolute;
+  position-anchor: --my-anchor-for-mathml;
+  top: anchor(bottom);
+  left: anchor(right);
+  color: var(--brand-orange);
+}
+
+#my-target-mi {
+  position: absolute;
+  position-anchor: --my-anchor-for-mathml;
+  top: anchor(top);
+  left: anchor(right);
+  color: var(--brand-pink);
+}
+
+#my-math-cb {
+  position: relative;
+  display: block;
+  padding: 20px;
+  margin-left: 60px;
+  border: 4px solid var(--brand-blue);
+}
+
+#my-anchor-mi-cb {
+  anchor-name: --my-anchor-mi-cb;
+}
+
+#my-target-mi-cb {
+  position: absolute;
+  position-anchor: --my-anchor-mi-cb;
+  top: anchor(bottom);
+  left: anchor(right);
+  color: var(--brand-orange);
+}
+
+#my-target-mi-cb-end {
+  position: absolute;
+  position-anchor: --my-anchor-mi-cb;
+  bottom: anchor(top);
+  right: anchor(left);
+  color: var(--brand-pink);
+}
+
+#svg-containing-block .transformed-inline {
+  transform: translateX(0);
+}
+
+#my-anchor-svg-inline-cb {
+  anchor-name: --my-anchor-svg-inline-cb;
+}
+
+#my-target-svg-inline-cb {
+  position: absolute;
+  position-anchor: --my-anchor-svg-inline-cb;
+  top: anchor(bottom);
+  left: anchor(right);
+  fill: var(--brand-orange);
+}
+
+#my-anchor-svg-popover {
+  anchor-name: --my-anchor-svg-popover;
+}
+
+#my-popover-svg {
+  inset: auto;
+  top: 0;
+  left: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+#my-target-svg-popover {
+  position: fixed;
+  position-anchor: --my-anchor-svg-popover;
+  top: anchor(bottom);
+  left: anchor(right);
+  fill: var(--brand-pink);
+}

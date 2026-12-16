@@ -330,6 +330,18 @@ describe('position-area', () => {
           '    }  ',
       );
     });
+
+    it('also sets the insets with `applyInsets`', () => {
+      const u = INSTANCE_UUID;
+      expect(activeTargetStyles('targetUUID', 'selectorUUID', true)).toBe(
+        '    [data-anchor-position-area="selectorUUID"][data-pa-target-for-targetUUID] {' +
+          `      --pa-value-top-${u}: var(targetUUID-top);top: var(targetUUID-top);` +
+          `      --pa-value-left-${u}: var(targetUUID-left);left: var(targetUUID-left);` +
+          `      --pa-value-right-${u}: var(targetUUID-right);right: var(targetUUID-right);` +
+          `      --pa-value-bottom-${u}: var(targetUUID-bottom);bottom: var(targetUUID-bottom);` +
+          '    }  ',
+      );
+    });
   });
 
   describe('hasContainingBlockDependentDeclaration', () => {

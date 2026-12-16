@@ -12,7 +12,9 @@ import { nanoid } from 'nanoid/non-secure';
 
 import {
   AnchorScopeValue,
+  type BoxElement,
   getCSSPropertyValue,
+  isBoxElement,
   type PseudoElement,
   querySelectorAllRoots,
   type Selector,
@@ -62,8 +64,8 @@ import { validatedForPositioning } from './validate.js';
 type AnchorSelectors = Record<string, Selector[]>;
 
 export interface AnchorFunction {
-  targetEl?: HTMLElement | null;
-  anchorEl?: HTMLElement | PseudoElement | null;
+  targetEl?: BoxElement | null;
+  anchorEl?: BoxElement | PseudoElement | null;
   anchorName?: string;
   anchorSide?: AnchorSide;
   anchorSize?: AnchorSize;
@@ -274,13 +276,13 @@ function getAnchorFunctionData(node: CssNode, declaration: Declaration | null) {
  * DOM) from one inherited via a shadow-scoped `:host` rule. Only the former may
  * reference an anchor in the host's outer tree.
  */
-function hasInlinePositionAnchor(el: HTMLElement): boolean {
+function hasInlinePositionAnchor(el: Element): boolean {
   const style = el.getAttribute('style');
   return style ? /(?:^|;)\s*position-anchor\s*:/i.test(style) : false;
 }
 
 async function getAnchorEl(
-  targetEl: HTMLElement | null,
+  targetEl: BoxElement | null,
   anchorObj: AnchorFunction | null,
   options: { roots: AnchorPositioningRoot[] },
   // Snapshots of the anchor-name/scope registries, passed in (rather than read
@@ -748,10 +750,11 @@ export async function parseCSS(
   const anchorScopesSnapshot = anchorScopes;
 
   // Store inline style custom property mappings for each target element
-  const inlineStyles = new Map<HTMLElement, Record<string, string>>();
+  const inlineStyles = new Map<BoxElement, Record<string, string>>();
   // Store any `anchor()` fns
   for (const [targetSel, anchorFns] of Object.entries(anchorFunctions)) {
-    let targets: HTMLElement[];
+    // Only elements that generate a box can be targets.
+    let targets: BoxElement[];
     if (
       targetSel.startsWith('[data-anchor-polyfill=') &&
       fallbackTargets[targetSel]?.length
@@ -761,9 +764,11 @@ export async function parseCSS(
       targets = querySelectorAllRoots(
         options.roots,
         fallbackTargets[targetSel].join(','),
-      );
+      ).filter(isBoxElement);
     } else {
-      targets = querySelectorAllRoots(options.roots, targetSel);
+      targets = querySelectorAllRoots(options.roots, targetSel).filter(
+        isBoxElement,
+      );
     }
     for (const [targetProperty, anchorObjects] of Object.entries(anchorFns) as [
       InsetProperty | SizingProperty,
@@ -826,7 +831,9 @@ export async function parseCSS(
     ([targetSel, positions]) => ({
       targetSel,
       positions,
-      targets: querySelectorAllRoots(options.roots, targetSel),
+      targets: querySelectorAllRoots(options.roots, targetSel).filter(
+        isBoxElement,
+      ),
     }),
   );
 
@@ -843,10 +850,21 @@ export async function parseCSS(
       // Resolve whether this target needs the wrapper. In `'auto'` mode, wrap
       // only targets with containing-block-dependent styles; otherwise the
       // option value is used directly.
+      // The wrapper is an HTML element, so it can only replace the target in
+      // an HTML parent (or a shadow root). In other parents, such as a
+      // `<math>` element, the target is positioned without a wrapper.
+      const parent = targetEl.parentNode;
+      const canWrap =
+        !(parent instanceof Element) || parent instanceof HTMLElement;
       const needsWrapper =
-        positionAreaContainingBlock === 'auto'
+        canWrap &&
+        (positionAreaContainingBlock === 'auto'
           ? hasContainingBlockDependentDeclaration(targetEl)
-          : positionAreaContainingBlock;
+          : positionAreaContainingBlock);
+      // In the default mode (`true`), the rewritten author rule does not set
+      // the target's insets, because the wrapper takes them. A target that
+      // cannot be wrapped needs them in its generated rule instead.
+      const applyInsets = !canWrap && positionAreaContainingBlock === true;
       // For every position-area declaration with this selector, create a new
       // UUID, and make sure the target has a wrapper (or is marked with a
       // matching attribute, when the wrapper is not needed).
@@ -870,7 +888,11 @@ export async function parseCSS(
           positionAreaStyles.set(
             container,
             (positionAreaStyles.get(container) ?? '') +
-              activeStyles(targetData.targetUUID, positionData.selectorUUID),
+              activeStyles(
+                targetData.targetUUID,
+                positionData.selectorUUID,
+                applyInsets,
+              ),
           );
         }
         // Populate new data for each anchor/target combo

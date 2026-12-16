@@ -1,11 +1,12 @@
-import { platform } from '@floating-ui/dom';
-
 import {
+  type BoxElement,
+  getBoxOffsetParent,
   getCSSPropertyValue,
   getElementsBySelector,
   hasAnchorName,
   hasAnchorScope,
   hasStyle,
+  isBoxElement,
   type Selector,
 } from './dom.js';
 import { type AnchorPositioningRoot } from './polyfill.js';
@@ -34,27 +35,27 @@ function isWindow(el: Element | Window | undefined): el is Window {
   return Boolean(el && el === (el as Window).window);
 }
 
-function isFixedPositioned(el: HTMLElement) {
+function isFixedPositioned(el: Element) {
   return hasStyle(el, 'position', 'fixed');
 }
 
-function isAbsolutelyPositioned(el?: HTMLElement | null) {
+function isAbsolutelyPositioned(el?: Element | null) {
   return Boolean(
     el && (isFixedPositioned(el) || hasStyle(el, 'position', 'absolute')),
   );
 }
 
-function precedes(self: HTMLElement, other: HTMLElement) {
+function precedes(self: Element, other: Element) {
   return self.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING;
 }
 
 /** https://drafts.csswg.org/css-display-4/#formatting-context */
-async function getFormattingContext(element: HTMLElement) {
-  return await platform.getOffsetParent(element);
+async function getFormattingContext(element: Element) {
+  return getBoxOffsetParent(element);
 }
 
 /** https://drafts.csswg.org/css-display-4/#containing-block */
-async function getContainingBlock(element: HTMLElement) {
+async function getContainingBlock(element: Element) {
   if (
     !['absolute', 'fixed'].includes(getCSSPropertyValue(element, 'position'))
   ) {
@@ -83,9 +84,9 @@ async function getContainingBlock(element: HTMLElement) {
  * https://drafts.csswg.org/css-anchor-position-1/#acceptable-anchor-element
  */
 export async function isAcceptableAnchorElement(
-  el: HTMLElement,
+  el: BoxElement,
   anchorName: string | null,
-  queryEl: HTMLElement,
+  queryEl: Element,
   scopeSelector: string | null,
 ) {
   const elContainingBlock = await getContainingBlock(el);
@@ -125,12 +126,12 @@ export async function isAcceptableAnchorElement(
       currentCB !== window
     ) {
       anchorCBchain.push(currentCB);
-      currentCB = await getContainingBlock(currentCB as HTMLElement);
+      currentCB = await getContainingBlock(currentCB as Element);
     }
     const lastInChain = anchorCBchain[anchorCBchain.length - 1];
 
     if (
-      lastInChain instanceof HTMLElement &&
+      lastInChain instanceof Element &&
       !(!isAbsolutelyPositioned(lastInChain) || precedes(lastInChain, queryEl))
     ) {
       return false;
@@ -164,11 +165,7 @@ export async function isAcceptableAnchorElement(
   return true;
 }
 
-function getScope(
-  element: HTMLElement,
-  anchorName: string,
-  scopeSelector: string,
-) {
+function getScope(element: Element, anchorName: string, scopeSelector: string) {
   // Unlike the real `anchor-scope`, our `--anchor-scope` custom property
   // inherits. We first check that the element matches the scope selector, so we
   // can be guaranteed that the computed value we read was set explicitly, not
@@ -192,14 +189,15 @@ function getScope(
  * https://drafts.csswg.org/css-anchor-position-1/#target
  */
 export async function validatedForPositioning(
-  targetEl: HTMLElement | null,
+  targetEl: Element | null,
   anchorName: string | null,
   anchorSelectors: Selector[],
   scopeSelectors: Selector[],
   options: { roots: AnchorPositioningRoot[] },
 ) {
   if (!(
-    targetEl instanceof HTMLElement &&
+    targetEl &&
+    isBoxElement(targetEl) &&
     anchorSelectors.length &&
     isAbsolutelyPositioned(targetEl)
   )) {
