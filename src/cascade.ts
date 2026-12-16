@@ -242,8 +242,8 @@ function expandInsetShorthands(
 }
 
 // Functions that the browser replaces with a value that can hold several
-// components.
-const SUBSTITUTION_FUNCTIONS = ['var', 'env', 'attr'];
+// components. Custom functions (`--name()`) are substitution functions too.
+const SUBSTITUTION_FUNCTIONS = ['var', 'env', 'attr', 'if', 'inherit'];
 
 /**
  * Whether a value contains a substitution function, such as `var()`.
@@ -253,7 +253,8 @@ function hasSubstitutionFunction(value: CssNode) {
   walk(value, {
     visit: 'Function',
     enter(node) {
-      if (SUBSTITUTION_FUNCTIONS.includes(node.name.toLowerCase())) {
+      const name = node.name.toLowerCase();
+      if (SUBSTITUTION_FUNCTIONS.includes(name) || name.startsWith('--')) {
         found = true;
       }
     },
@@ -273,9 +274,10 @@ function hasSubstitutionFunction(value: CssNode) {
  * https://github.com/oddbird/css-anchor-positioning/issues/506.
  *
  * If the shorthand contains a `var()` (or another substitution function), its
- * values cannot be counted before the `var()` is substituted, so each shifted longhand gets the whole shorthand
- * value. The fallback algorithm then picks the longhand's value from the
- * computed value. See `getExistingInsetRules`.
+ * values cannot be counted before the `var()` is substituted. So each shifted
+ * longhand gets the whole shorthand value, and the fallback algorithm picks the
+ * longhand's value from the computed value. See `getMarginLonghandValue` in
+ * `fallback.ts`.
  *
  * The shifted longhands are appended to the block when the walk reaches the
  * shorthand, in the same order as the other shifted properties, so that a
@@ -290,12 +292,16 @@ function shiftMarginShorthandLonghands(node: CssNode, block?: Block) {
   ) {
     return { updated: false };
   }
-  const declarations = hasSubstitutionFunction(node.value)
-    ? SHORTHAND_LONGHANDS[node.property].map((property) => ({
-        ...node,
-        property,
-      }))
-    : getLonghandDeclarations(node);
+  // css-tree keeps a value that it cannot parse, such as an `if()`, as raw
+  // text. Its values cannot be counted either.
+  const declarations =
+    (node.value as CssNode).type === 'Raw' ||
+    hasSubstitutionFunction(node.value)
+      ? (SHORTHAND_LONGHANDS[node.property] ?? []).map((property) => ({
+          ...node,
+          property,
+        }))
+      : getLonghandDeclarations(node);
   for (const declaration of declarations) {
     block.children.appendData({
       ...declaration,

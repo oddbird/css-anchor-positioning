@@ -193,9 +193,9 @@ function getExistingInsetRules(el: HTMLElement) {
   const rules: InsetRules = {};
   ACCEPTED_POSITION_TRY_PROPERTIES.forEach((prop) => {
     // Skip inset and margin shorthands. The cascade step expands or shifts
-    // their longhands, so the shifted longhands hold their values. The shorthands come after the
-    // longhands in the list, so a fallback rule would write them later, and
-    // they would override the longhands. See
+    // their longhands, so the shifted longhands hold their values. The
+    // shorthands come after the longhands in the list, so a fallback rule
+    // would write them later, and they would override the longhands. See
     // https://github.com/oddbird/css-anchor-positioning/issues/319 and
     // https://github.com/oddbird/css-anchor-positioning/issues/506.
     if (
@@ -205,8 +205,9 @@ function getExistingInsetRules(el: HTMLElement) {
       return;
     }
     let propVal = getCSSPropertyValue(el, `--${prop}-${INSTANCE_UUID}`);
-    if (propVal && MARGIN_LONGHAND_POSITIONS[prop]) {
-      propVal = getMarginLonghandValue(prop, propVal);
+    const marginPosition = MARGIN_LONGHAND_POSITIONS[prop];
+    if (propVal && marginPosition) {
+      propVal = getMarginLonghandValue(prop, propVal, marginPosition);
     }
     if (propVal) {
       rules[prop] = propVal;
@@ -229,11 +230,20 @@ function getExistingInsetRules(el: HTMLElement) {
  * browser ignores it. The shifted value cannot tell it apart from a shorthand
  * value, so a value is picked from it too. This only differs from native
  * behavior for invalid CSS.
+ *
+ * If css-tree cannot parse the value, the value is returned unchanged.
  */
-function getMarginLonghandValue(prop: string, value: string) {
-  const position = MARGIN_LONGHAND_POSITIONS[prop];
-  const values = getValueAST(prop, value).children.toArray();
-  if (!position || values.length <= 1) {
+function getMarginLonghandValue(
+  prop: string,
+  value: string,
+  position: { count: number; index: number },
+) {
+  const ast = getValueAST(prop, value);
+  if (ast.type !== 'Value') {
+    return value;
+  }
+  const values = ast.children.toArray();
+  if (values.length <= 1) {
     return value;
   }
   const longhandValue = expandShorthandValues(values, position.count)[

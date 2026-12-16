@@ -58,17 +58,18 @@ export const MARGIN_SHORTHAND_PROPS: readonly string[] = [
  * The longhands of each inset and margin shorthand, in the order that the
  * shorthand's values set them.
  */
-export const SHORTHAND_LONGHANDS: Readonly<Record<string, readonly string[]>> =
-  {
-    // See https://drafts.csswg.org/css-position/#inset-shorthands
-    inset: ['top', 'right', 'bottom', 'left'],
-    'inset-block': ['inset-block-start', 'inset-block-end'],
-    'inset-inline': ['inset-inline-start', 'inset-inline-end'],
-    // See https://drafts.csswg.org/css-box/#margin-shorthand
-    margin: ['margin-top', 'margin-right', 'margin-bottom', 'margin-left'],
-    'margin-block': ['margin-block-start', 'margin-block-end'],
-    'margin-inline': ['margin-inline-start', 'margin-inline-end'],
-  };
+export const SHORTHAND_LONGHANDS: Readonly<
+  Partial<Record<string, readonly string[]>>
+> = {
+  // See https://drafts.csswg.org/css-position/#inset-shorthands
+  inset: ['top', 'right', 'bottom', 'left'],
+  'inset-block': ['inset-block-start', 'inset-block-end'],
+  'inset-inline': ['inset-inline-start', 'inset-inline-end'],
+  // See https://drafts.csswg.org/css-box/#margin-shorthand
+  margin: ['margin-top', 'margin-right', 'margin-bottom', 'margin-left'],
+  'margin-block': ['margin-block-start', 'margin-block-end'],
+  'margin-inline': ['margin-inline-start', 'margin-inline-end'],
+};
 
 // For each margin longhand, the number of longhands of its shorthand, and its
 // position among them.
@@ -76,7 +77,7 @@ export const MARGIN_LONGHAND_POSITIONS: Readonly<
   Partial<Record<string, { count: number; index: number }>>
 > = Object.fromEntries(
   MARGIN_SHORTHAND_PROPS.flatMap((shorthand) =>
-    SHORTHAND_LONGHANDS[shorthand].map((longhand, index, longhands) => [
+    (SHORTHAND_LONGHANDS[shorthand] ?? []).map((longhand, index, longhands) => [
       longhand,
       { count: longhands.length, index },
     ]),

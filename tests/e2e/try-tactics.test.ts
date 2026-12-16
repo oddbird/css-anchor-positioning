@@ -204,7 +204,8 @@ test.describe('applies a try tactic after a margin shorthand', () => {
 
   // The fallback rule writes the logical `margin-block-end: 10px` before the
   // physical `margin-bottom: 0` from the shorthand, so the shorthand wins. In
-  // native CSS, the author's order decides, and the longhand wins.
+  // native CSS, the author's order decides, and the longhand wins. See
+  // https://github.com/oddbird/css-anchor-positioning/issues/503.
   test.fixme('`margin` in an earlier rule with a logical longhand', async ({
     page,
   }) => {

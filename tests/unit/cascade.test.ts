@@ -366,6 +366,14 @@ describe('margin shorthands', () => {
     ['margin-block:var(--b)', 'var(--b)', 2],
     ['margin-inline:calc(var(--i) * 2)', 'calc(var(--i)*2)', 2],
     ['margin:env(--e) 0', 'env(--e)0', 4],
+    ['margin:inherit(--m) 0', 'inherit(--m)0', 4],
+    // css-tree keeps an `if()` as raw text.
+    [
+      'margin:if(style(--a: 1): 1px 2px; else: 0) 0',
+      'if(style(--a: 1): 1px 2px; else: 0) 0',
+      4,
+    ],
+    ['margin-block:--double(1px) 0', '--double(1px)0', 2],
   ])(
     'gives each shifted longhand the whole value of %s',
     (shorthand, value, count) => {

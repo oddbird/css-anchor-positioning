@@ -161,6 +161,13 @@ describe('fallback', () => {
         });
       });
 
+      it('keeps margin longhand values that css-tree cannot parse', () => {
+        setup(`${propWrap('margin-top')}: {a};`);
+        expect(() =>
+          applyTryTacticsToSelector('#ref', ['flip-block']),
+        ).not.toThrow();
+      });
+
       it('skips margin shorthands', () => {
         // The cascade step shifts the longhands of the shorthands.
         // https://github.com/oddbird/css-anchor-positioning/issues/506
