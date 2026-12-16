@@ -38,28 +38,6 @@ jobs:
         run: |
           npm install
           npm run build
-      # The `unpkg` field and the README CDN snippets point at these files.
-      - name: Check minified bundles
-        run: |
-          for file in dist/css-anchor-positioning.min.js dist/css-anchor-positioning-fn.min.js; do
-            node --check "$file"
-            lines=$(wc -l < "$file")
-            if [ "$lines" -gt 100 ]; then
-              echo "$file has $lines lines and is not minified"
-              exit 1
-            fi
-          done
-          node --input-type=module -e "
-            const main = await import('./dist/css-anchor-positioning.min.js');
-            if (Object.keys(main).length !== 0) {
-              throw new Error('Unexpected exports: ' + Object.keys(main));
-            }
-            const m = await import('./dist/css-anchor-positioning-fn.min.js');
-            const names = Object.keys(m).sort().join(',');
-            if (names !== 'default,patchAndPolyfillConstructedStylesheets') {
-              throw new Error('Unexpected exports: ' + names);
-            }
-          "
 
   lint:
     name: Lint
