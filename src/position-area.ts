@@ -805,7 +805,7 @@ export function activeWrapperStyles(targetUUID: string, selectorUUID: string) {
       ${paValueProperties.get('justify-self')}: var(${targetUUID}-justify-self);
       ${paValueProperties.get('align-self')}: var(${targetUUID}-align-self);
     }
-  `.replaceAll('\n', '');
+  `.replace(/\n/g, '');
 }
 
 export function activeTargetStyles(targetUUID: string, selectorUUID: string) {
@@ -816,5 +816,5 @@ export function activeTargetStyles(targetUUID: string, selectorUUID: string) {
     [${POSITION_AREA_TARGET_ATTRIBUTE}="${selectorUUID}"][${TARGET_ATTRIBUTE_PRELUDE}${targetUUID}] {
       ${insets}
     }
-  `.replaceAll('\n', '');
+  `.replace(/\n/g, '');
 }

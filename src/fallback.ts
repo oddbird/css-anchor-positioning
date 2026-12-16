@@ -528,11 +528,15 @@ export function getPositionTryRules(node: Atrule) {
       (d): d is DeclarationWithValue =>
         isDeclaration(d) && isAcceptedPositionTryProperty(d),
     );
+    // A loop, because `Object.fromEntries()` needs Chrome 73.
+    const tryDeclarations: TryBlock['declarations'] = {};
+    for (const d of declarations) {
+      tryDeclarations[d.property as keyof TryBlock['declarations']] =
+        generateCSS(d.value);
+    }
     const tryBlock: TryBlock = {
       uuid: `${name}-try-${nanoid(12)}`,
-      declarations: Object.fromEntries(
-        declarations.map((d) => [d.property, generateCSS(d.value)]),
-      ),
+      declarations: tryDeclarations,
     };
 
     return { name, tryBlock };

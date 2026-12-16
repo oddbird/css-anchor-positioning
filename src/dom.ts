@@ -177,7 +177,7 @@ export function getElementsBySelector(
     );
 
     const boundingClientRect = fakePseudoElement.getBoundingClientRect();
-    const { scrollY: startingScrollY, scrollX: startingScrollX } = globalThis;
+    const { scrollY: startingScrollY, scrollX: startingScrollX } = window;
     const containerScrollPosition = getContainerScrollPosition(element);
 
     result.push({
@@ -195,22 +195,29 @@ export function getElementsBySelector(
 
       // https://floating-ui.com/docs/virtual-elements
       getBoundingClientRect() {
-        const { scrollY, scrollX } = globalThis;
+        const { scrollY, scrollX } = window;
         const { scrollTop, scrollLeft } = containerScrollPosition;
+        const y =
+          boundingClientRect.top +
+          (startingScrollY - scrollY) +
+          (containerScrollPosition.scrollTop - scrollTop);
+        const x =
+          boundingClientRect.left +
+          (startingScrollX - scrollX) +
+          (containerScrollPosition.scrollLeft - scrollLeft);
+        const { width, height } = boundingClientRect;
 
-        return DOMRect.fromRect({
-          y:
-            boundingClientRect.y +
-            (startingScrollY - scrollY) +
-            (containerScrollPosition.scrollTop - scrollTop),
-          x:
-            boundingClientRect.x +
-            (startingScrollX - scrollX) +
-            (containerScrollPosition.scrollLeft - scrollLeft),
-
-          width: boundingClientRect.width,
-          height: boundingClientRect.height,
-        });
+        // A plain rect object, because `DOMRect.fromRect()` needs Firefox 69.
+        return {
+          x,
+          y,
+          width,
+          height,
+          top: y,
+          left: x,
+          right: x + width,
+          bottom: y + height,
+        };
       },
     });
   }
@@ -292,7 +299,7 @@ export const querySelectorAllRoots = (
   roots: AnchorPositioningRoot[],
   selector: string,
 ): HTMLElement[] => {
-  return roots.flatMap((root) => {
+  return roots.reduce<HTMLElement[]>((result, root) => {
     const elements = [...root.querySelectorAll(selector)] as HTMLElement[];
     // `:host` (and `:host(...)`) selectors don't match via `querySelectorAll()`
     // within a shadow root, so resolve them to the shadow root's host element.
@@ -302,6 +309,6 @@ export const querySelectorAllRoots = (
         elements.push(host);
       }
     }
-    return elements;
-  });
+    return result.concat(elements);
+  }, []);
 };

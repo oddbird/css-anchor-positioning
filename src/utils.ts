@@ -99,9 +99,11 @@ export type GeneratedStyles = Map<StyleContainer, string>;
 // no-op. This allows E2E tests to run, and is only called when a constructed
 // stylesheet is being transformed, indicating the presence of CSSStyleSheet
 // support.
-export const originalReplaceSync =
-  // eslint-disable-next-line @typescript-eslint/no-empty-function
-  globalThis.CSSStyleSheet?.prototype.replaceSync ?? (() => {});
+export const originalReplaceSync: (text: string) => void =
+  typeof CSSStyleSheet !== 'undefined' && CSSStyleSheet.prototype.replaceSync
+    ? CSSStyleSheet.prototype.replaceSync
+    : // eslint-disable-next-line @typescript-eslint/no-empty-function
+      () => {};
 
 // Maps a constructed stylesheet to the original (untransformed) CSS text that
 // was passed to `replaceSync`, so the polyfill can re-parse the source styles.

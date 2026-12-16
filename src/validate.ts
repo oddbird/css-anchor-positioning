@@ -209,7 +209,10 @@ export async function validatedForPositioning(
   const anchorElements = anchorSelectors
     // Any element that matches a selector that sets the specified `anchor-name`
     // could be a potential match.
-    .flatMap((sel) => getElementsBySelector(sel, options))
+    .reduce<ReturnType<typeof getElementsBySelector>>(
+      (result, sel) => result.concat(getElementsBySelector(sel, options)),
+      [],
+    )
     // Narrow down the potential match elements to just the ones whose computed
     // `anchor-name` matches the specified one. This accounts for the
     // `anchor-name` value that was actually applied by the CSS cascade.
