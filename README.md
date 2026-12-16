@@ -153,7 +153,7 @@ an argument.
 
 ### elements
 
-type: `HTMLElements[]`, default: `undefined`
+type: `Element[]`, default: `undefined`
 
 If set, the polyfill will only be applied to the specified elements instead of
 to all styles. Any specified `<link>` and `<style>` elements will be polyfilled.
@@ -311,6 +311,25 @@ following features:
 
 In addition, JS APIs like `CSSPositionTryRule` or `CSS.supports` will not be
 polyfilled.
+
+### SVG elements
+
+The polyfill positions HTML elements and outer `<svg>` elements. An outer
+`<svg>` element is an `<svg>` whose parent is not an SVG element. These
+elements can be anchors and targets for `anchor()`, `anchor-size()`,
+`position-area`, and `position-try-fallbacks`.
+
+These cases are not supported:
+
+- Elements inside an `<svg>`, such as `<circle>` or `<g>`, do not generate a CSS
+  box, so they cannot be anchors or targets. This also applies to an `<svg>`
+  inside a `<foreignObject>`, which matches native behavior.
+- The polyfill accepts an HTML element inside a `<foreignObject>` as an anchor.
+  Chrome does not.
+- The polyfill ignores `::before` and `::after` anchors on `<svg>` elements,
+  because these elements do not generate those pseudo-elements.
+- MathML elements cannot be anchors or targets, but browsers with native
+  support accept them.
 
 ### Inline styles
 
