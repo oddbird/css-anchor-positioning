@@ -249,7 +249,7 @@ export function getElementsBySelector(
  * the element, matching native `anchor-name`.
  */
 export function hasAnchorName(
-  el: PseudoElement | BoxElement,
+  el: PseudoElement | Element,
   anchorName: string | null,
 ) {
   const computedAnchorName = getCSSPropertyValue(el, 'anchor-name');
@@ -441,6 +441,14 @@ export function getBoxOffsetParent(el: Element): Element | Window {
 }
 
 /**
+ * Floating UI types its floating element as an `HTMLElement`, but it reads
+ * only rects and computed styles, which an outer `<svg>` element also has.
+ */
+export function asFloatingElement(el: BoxElement) {
+  return el as HTMLElement;
+}
+
+/**
  * Floating UI's `platform`, with an offset parent and a size that are correct
  * for `<svg>` elements. `getElementRects()` reads `this.getOffsetParent` and
  * `this.getDimensions`, so call it as a method of this object.
@@ -463,6 +471,8 @@ export const boxPlatform: Platform = {
 export function getBorderBoxSize(el: Element) {
   const css = getComputedStyle(el);
   const px = (value: string) => parseFloat(value) || 0;
+  // The computed `width` and `height` follow `box-sizing`, so with
+  // `border-box` they are already the size of the border box.
   let width = px(css.width);
   let height = px(css.height);
   if (css.boxSizing !== 'border-box') {
@@ -481,13 +491,10 @@ export function getBorderBoxSize(el: Element) {
 }
 
 export const getOffsetParent = async (el: Element) => {
-  let offsetParent: Element | Window | undefined = getBoxOffsetParent(el);
-  if (!(await platform.isElement?.(offsetParent))) {
-    offsetParent =
-      (await platform.getDocumentElement?.(el)) ||
-      window.document.documentElement;
-  }
-  return offsetParent as Element;
+  const offsetParent = getBoxOffsetParent(el);
+  return offsetParent instanceof Element
+    ? offsetParent
+    : el.ownerDocument.documentElement;
 };
 
 /**

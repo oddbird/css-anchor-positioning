@@ -7,6 +7,7 @@ import {
 
 import { cascadeCSS } from './cascade.js';
 import {
+  asFloatingElement,
   type BoxElement,
   boxPlatform,
   getCSSPropertyValue,
@@ -379,9 +380,7 @@ async function applyAnchorPositions(
           // and target. Otherwise the alignment is resolved to inset values
           // that are applied directly to the target.
           const wrapper = anchorValue.wrapperEl;
-          // Floating UI types the floating element as an `HTMLElement`, but it
-          // reads only rects and computed styles, which every box element has.
-          const floating = (wrapper ?? target) as HTMLElement;
+          const floating = asFloatingElement(wrapper ?? target);
           const getPositionAreaPixelValue = async (
             inset: InsetValue,
             targetProperty: GetPixelValueOpts['targetProperty'],
@@ -511,8 +510,7 @@ async function applyAnchorPositions(
             { animationFrame: useAnimationFrame },
           );
         } else {
-          // See the note on `floating` above.
-          const floating = target as HTMLElement;
+          const floating = asFloatingElement(target);
           autoUpdate(
             anchor,
             floating,
@@ -626,9 +624,7 @@ async function applyPositionFallbacks(
       // an empty object instead of a reference element avoids unnecessarily
       // watching for irrelevant changes.
       {} as VirtualElement,
-      // Floating UI types its floating element as an `HTMLElement`, but it
-      // also works with the `<svg>` elements that we accept.
-      target as HTMLElement,
+      asFloatingElement(target),
       async () => {
         // If this auto-update was triggered while the polyfill is already
         // looping through the possible `position-try-fallbacks` blocks, do not
