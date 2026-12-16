@@ -106,6 +106,18 @@ describe('getBoxOffsetParent', () => {
     expect(getBoxOffsetParent(target)).toBe(document.getElementById('cb'));
   });
 
+  it('counts only filters on an inline ancestor of a fixed target', () => {
+    const target = setup(`
+      <span id="filter" style="filter: blur(1px)">
+        <span style="will-change: transform">
+          <svg id="target" style="position: fixed"></svg>
+        </span>
+      </span>
+    `);
+
+    expect(getBoxOffsetParent(target)).toBe(document.getElementById('filter'));
+  });
+
   it('returns the window when there is no containing block', () => {
     const target = setup('<div><svg id="target"></svg></div>');
 
@@ -135,13 +147,8 @@ describe('getBoxOffsetParent', () => {
   });
 
   it('stops at a top-layer ancestor for a fixed target', () => {
-    const hadShowPopover = 'showPopover' in HTMLElement.prototype;
-    if (!hadShowPopover) {
-      Object.defineProperty(HTMLElement.prototype, 'showPopover', {
-        configurable: true,
-        value: () => undefined,
-      });
-    }
+    // A popover is in the top layer only with native popover support.
+    vi.stubGlobal('CSS', { supports: () => true });
     const target = setup(`
       <div style="transform: translateX(0)">
         <div popover><svg id="target" style="position: fixed"></svg></div>
@@ -151,9 +158,7 @@ describe('getBoxOffsetParent', () => {
     try {
       expect(getBoxOffsetParent(target)).toBe(window);
     } finally {
-      if (!hadShowPopover) {
-        delete (HTMLElement.prototype as Partial<HTMLElement>).showPopover;
-      }
+      vi.unstubAllGlobals();
     }
   });
 });

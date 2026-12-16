@@ -303,16 +303,32 @@ function getTopLayerPseudoClasses() {
   return topLayerPseudoClasses;
 }
 
+let nativePopover: boolean | undefined;
+
+/**
+ * Whether this browser supports popovers natively. A popover polyfill adds
+ * `showPopover()` and patches `matches()`, but it cannot patch the CSS parser
+ * behind `CSS.supports()`.
+ */
+function hasNativePopover() {
+  nativePopover ??=
+    typeof CSS !== 'undefined' &&
+    typeof CSS.supports === 'function' &&
+    CSS.supports('selector(:popover-open)');
+  return nativePopover;
+}
+
 /**
  * Whether `el` is an element in the top layer when it renders. A popover
  * renders only while it is open, and then it is in the top layer. A dialog is
  * in the top layer only while it is modal, so it counts by its current state.
- * A browser without popover support (and without a popover polyfill) renders a
- * `popover` element in the normal flow, so there it does not count.
+ * A browser without native popover support renders a `popover` element in the
+ * normal flow, so there it does not count. A popover polyfill only gives the
+ * element `position: fixed`, so a polyfilled popover does not count either.
  * https://drafts.csswg.org/css-position-4/#top-layer
  */
 export function isTopLayerElement(el: HTMLElement) {
-  if (el.hasAttribute('popover') && 'showPopover' in HTMLElement.prototype) {
+  if (el.hasAttribute('popover') && hasNativePopover()) {
     return true;
   }
   const pseudoClasses = getTopLayerPseudoClasses();
@@ -320,14 +336,19 @@ export function isTopLayerElement(el: HTMLElement) {
 }
 
 // `will-change` values that make a containing block for all descendants.
+// Filters make a containing block also on an inline box. The other values do
+// not apply to inline boxes.
+const CONTAINING_BLOCK_WILL_CHANGE_INLINE = new Set([
+  'filter',
+  'backdrop-filter',
+]);
 const CONTAINING_BLOCK_WILL_CHANGE = new Set([
+  ...CONTAINING_BLOCK_WILL_CHANGE_INLINE,
   'transform',
   'translate',
   'scale',
   'rotate',
   'perspective',
-  'filter',
-  'backdrop-filter',
   'contain',
   'offset-path',
 ]);
@@ -336,29 +357,34 @@ const CONTAINING_BLOCK_CONTAIN = /paint|layout|strict|content/;
 /**
  * Whether an element with the computed style `css` is the containing block
  * for all its absolutely positioned descendants, including fixed ones,
- * whatever its `position` value. Transforms and containment do not apply to
- * inline boxes.
+ * whatever its `position` value. On an inline box, only filters count, as in
+ * Chromium 159. WebKit 17 does not count them there, so it can differ.
  * https://drafts.csswg.org/css-position-3/#fixed-cb
  */
 export function isContainingBlockForAll(css: CSSStyleDeclaration) {
   const isSet = (value: string | undefined) =>
     Boolean(value && value !== 'none');
   const isInline = css.display === 'inline';
-  return (
-    (!isInline &&
-      (isSet(css.transform) ||
-        isSet(css.translate) ||
-        isSet(css.scale) ||
-        isSet(css.rotate) ||
-        isSet(css.perspective) ||
-        css.transformStyle === 'preserve-3d' ||
-        CONTAINING_BLOCK_CONTAIN.test(css.contain))) ||
+  const willChange = isInline
+    ? CONTAINING_BLOCK_WILL_CHANGE_INLINE
+    : CONTAINING_BLOCK_WILL_CHANGE;
+  if (
     isSet(css.filter) ||
     isSet(css.backdropFilter) ||
+    css.willChange.split(',').some((value) => willChange.has(value.trim()))
+  ) {
+    return true;
+  }
+  if (isInline) return false;
+  return (
+    isSet(css.transform) ||
+    isSet(css.translate) ||
+    isSet(css.scale) ||
+    isSet(css.rotate) ||
+    isSet(css.perspective) ||
+    css.transformStyle === 'preserve-3d' ||
+    CONTAINING_BLOCK_CONTAIN.test(css.contain) ||
     isSet(css.offsetPath) ||
-    css.willChange
-      .split(',')
-      .some((value) => CONTAINING_BLOCK_WILL_CHANGE.has(value.trim())) ||
     ['auto', 'hidden'].includes(css.contentVisibility)
   );
 }

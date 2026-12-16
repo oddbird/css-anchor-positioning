@@ -218,16 +218,10 @@ test('ignores a `transform` on an inline ancestor of an `<svg>` target', async (
 
 test('positions a fixed `<svg>` target in an open popover', async ({
   page,
-  browserName,
 }) => {
-  // WebKit 17.4 (Playwright 1.43.1) lets the transformed ancestor contain the
-  // open popover, so the popover is not placed relative to the viewport.
-  // Firefox 124 has no Popover API. The demo page's popover polyfill cannot
-  // put the popover in the top layer, so the same happens there.
-  test.skip(
-    browserName !== 'chromium',
-    'This browser does not place a top-layer popover relative to the viewport',
-  );
+  // Without native popover support (WebKit 17.4 and Firefox 124 in Playwright
+  // 1.43.1), the demo page's popover polyfill opens the popover. It stays in
+  // the transformed ancestor, and the polyfill measures it there.
   await page
     .locator('#my-popover-svg')
     .evaluate((el: HTMLElement) => el.showPopover());
