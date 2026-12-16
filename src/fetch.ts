@@ -132,7 +132,10 @@ function getInlineStyleCandidates({
 
   if (excludeInlineStyles) {
     (elements ?? [])
-      .filter((el) => el instanceof Element && isBoxElement(el))
+      // Keep every element, so that the descendants of an element without a
+      // box (such as a `<g>` or `<foreignObject>`) are also scanned.
+      // `fetchInlineStyles()` drops the elements without a box.
+      .filter((el) => el instanceof Element)
       .forEach((el) => {
         candidates.add(el);
         addDescendants(el);
