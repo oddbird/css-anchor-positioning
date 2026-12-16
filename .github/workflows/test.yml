@@ -50,6 +50,10 @@ jobs:
             fi
           done
           node --input-type=module -e "
+            const main = await import('./dist/css-anchor-positioning.min.js');
+            if (Object.keys(main).length !== 0) {
+              throw new Error('Unexpected exports: ' + Object.keys(main));
+            }
             const m = await import('./dist/css-anchor-positioning-fn.min.js');
             const names = Object.keys(m).sort().join(',');
             if (names !== 'default,patchAndPolyfillConstructedStylesheets') {
