@@ -623,7 +623,10 @@ function checkOverflow(target: HTMLElement, offsetParent: HTMLElement) {
 // the run with the highest number keeps its loops.
 let lastFallbackRunSeq = 0;
 // The newest id of each fallback for each target, by fallback name
-const newestFallbackIds = new WeakMap<HTMLElement, Map<string, string>>();
+const newestFallbackIds = new WeakMap<
+  HTMLElement,
+  Map<string, { id: string; seq: number }>
+>();
 const fallbackLoops = new WeakMap<
   HTMLElement,
   Map<string, { seq: number; cleanups: (() => void)[] }>
@@ -657,21 +660,29 @@ function keepFallbackLoop(
 
 // The newest id of the same fallback as `id`, for the target
 function getNewestFallbackId(target: HTMLElement, id: string) {
-  return newestFallbackIds.get(target)?.get(getFallbackName(id)) ?? id;
+  return newestFallbackIds.get(target)?.get(getFallbackName(id))?.id ?? id;
 }
 
 // Record this run's fallback ids as the newest for the target, and move the
 // target's fallback attribute to them, so the fallback that last fit still
 // applies. An id with no newer id stays: its fallback can come from a
 // stylesheet that this run does not read, or it was removed.
-function useNewFallbackIds(target: HTMLElement, fallbacks: TryBlock[]) {
+function useNewFallbackIds(
+  target: HTMLElement,
+  fallbacks: TryBlock[],
+  seq: number,
+) {
   let ids = newestFallbackIds.get(target);
   if (!ids) {
     ids = new Map();
     newestFallbackIds.set(target, ids);
   }
   for (const { uuid } of fallbacks) {
-    ids.set(getFallbackName(uuid), uuid);
+    const name = getFallbackName(uuid);
+    // Runs can reach this point out of order. Keep the id of the newest run.
+    if ((ids.get(name)?.seq ?? 0) <= seq) {
+      ids.set(name, { id: uuid, seq });
+    }
   }
   const id = target.getAttribute('data-anchor-polyfill');
   if (id) {
@@ -784,18 +795,6 @@ async function position(rules: AnchorPositions, useAnimationFrame = false) {
       ]);
     }
   }
-  // Before any `await`, so the newest run writes the ids last.
-  //
-  // This moves a target to fallback rules whose `anchor()` values are not set
-  // yet. The values are set in the first `autoUpdate` call in
-  // `applyAnchorPositions()` below. Every `await` until then resolves on a
-  // microtask, so no frame paints in between. If a real wait (a frame, a timer
-  // or I/O) is added before those values are set, the target will jump: move
-  // this remap after the values are set.
-  for (const [target, fallbacks] of targetFallbacks) {
-    useNewFallbackIds(target, fallbacks);
-  }
-
   for (const [targetSel, pos] of Object.entries(rules)) {
     // Handle `anchor()` and `anchor-size()` functions and `position-area`
     // properties..
@@ -808,6 +807,15 @@ async function position(rules: AnchorPositions, useAnimationFrame = false) {
             keepFallbackLoop(target, fallbackRuleKey, seq, cleanup)
         : undefined,
     );
+  }
+
+  // Move the targets to the new fallback ids only now. `applyAnchorPositions()`
+  // waits for the first update of each loop, so the `anchor()` values of the
+  // new fallback rules are set, and no frame can show a fallback rule with
+  // unset values. Until then, the targets keep the old ids, whose rules and
+  // values stay in place.
+  for (const [target, fallbacks] of targetFallbacks) {
+    useNewFallbackIds(target, fallbacks, seq);
   }
 
   for (const [targetSel, position] of Object.entries(rules)) {
