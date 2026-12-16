@@ -128,6 +128,10 @@ test('skips an `<svg>` target without stopping other targets', async ({
   await applyPolyfill(page);
   const anchor = await getRect(page, '#html');
 
+  // Before the fix, the `<svg>` target threw an error, and the polyfill
+  // positioned no other target. The error list and `#html-target` prove the
+  // fix. The `<svg>` stays in place either way, because the browser drops its
+  // `anchor()` insets.
   await expectAt(page, '#html-target', anchor.bottom, anchor.left);
   await expectAt(page, '#svg-as-target', before.top, before.left);
   expect(errors).toEqual([]);

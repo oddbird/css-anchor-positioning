@@ -46,6 +46,8 @@ export type AnchorScopeValue =
  */
 export function getCSSPropertyValue(el: Element | PseudoElement, prop: string) {
   prop = SHIFTED_PROPERTIES[prop] ?? prop;
+  // Check for the pseudo-element handle, not for `HTMLElement`: an SVG or
+  // MathML element is an `Element` with its own computed style.
   const computedStyle =
     'fakePseudoElement' in el ? el.computedStyle : getComputedStyle(el);
   return computedStyle.getPropertyValue(prop).trim();
@@ -327,8 +329,12 @@ export function getTargetElements(
  * and MathML elements can be anchors. SVG and MathML elements inside an
  * `<svg>` cannot, as in browsers with native support.
  *
- * An HTML element inside a `<foreignObject>` is accepted. Browsers with native
- * support accept it only for a target inside the same `<foreignObject>`.
+ * Inside a `<foreignObject>`, browsers with native support accept an anchor
+ * only for a target inside the same `<foreignObject>`, which is then the
+ * containing block. The polyfill does not use a `<foreignObject>` as a
+ * containing block. It accepts HTML elements there for any target, and it
+ * rejects SVG and MathML elements there, so their targets use the `anchor()`
+ * fallback value and not a wrong position.
  */
 export function isAnchorableElement(el: Element) {
   return isHTMLElement(el) || !el.closest('svg *');

@@ -13,7 +13,7 @@ import { clone, List } from 'css-tree/utils';
 import walk from 'css-tree/walker';
 import { nanoid } from 'nanoid/non-secure';
 
-import { getCSSPropertyValue, isHTMLElement } from './dom.js';
+import { getCSSPropertyValue, getTargetElements } from './dom.js';
 import {
   type AnchorPosition,
   type AnchorPositions,
@@ -163,8 +163,7 @@ export function applyTryTacticsToSelector(
 ) {
   // todo: This currently only uses the styles from the first match. Each
   // element may have different styles and need a separate fallback definition.
-  // Only HTML elements can be targets.
-  const el = [...document.querySelectorAll(selector)].find(isHTMLElement);
+  const [el] = getTargetElements([document], selector);
   if (el) {
     let rules = getExistingInsetRules(el);
     tactics.forEach((tactic) => {

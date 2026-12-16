@@ -315,8 +315,8 @@ polyfilled.
 ### SVG and MathML elements
 
 An outer `<svg>` element or a MathML element can be an anchor, but the polyfill
-positions only HTML elements as targets. An outer `<svg>` is an `<svg>` whose
-parent is not an SVG element. The polyfill ignores a target that is not an HTML
+positions only HTML elements as targets. An outer `<svg>` is an `<svg>` that is
+not inside another `<svg>`. The polyfill ignores a target that is not an HTML
 element. To position an `<svg>` or a MathML element, wrap it in an HTML element
 and make the wrapper the target.
 
@@ -324,9 +324,10 @@ These cases are not supported:
 
 - SVG and MathML elements inside an `<svg>`, such as `<circle>` or `<g>`, cannot
   be anchors.
-- An HTML element inside a `<foreignObject>` can be an anchor for any target.
-  Browsers with native support accept it only for a target inside the same
-  `<foreignObject>`.
+- Browsers with native support accept an anchor inside a `<foreignObject>` only
+  for a target inside the same `<foreignObject>`. The polyfill accepts an HTML
+  element there for any target, and it can position the target in the wrong
+  place. It rejects SVG and MathML elements there for every target.
 - The polyfill does not read a `<style>` element inside an `<svg>`. Put anchor
   styles in a stylesheet outside the `<svg>`, or in a `style` attribute.
 
