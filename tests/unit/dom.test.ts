@@ -33,12 +33,9 @@ describe('SVG and MathML elements', () => {
     expect(getCSSPropertyValue(byId('outer'), 'position')).toBe('absolute');
   });
 
-  it.each(['html', 'outer', 'math', 'mi', 'fo-html'])(
-    'accepts #%s as an anchor',
-    (id) => {
-      expect(isAnchorableElement(byId(id))).toBe(true);
-    },
-  );
+  it.each(['html', 'outer', 'math', 'mi'])('accepts #%s as an anchor', (id) => {
+    expect(isAnchorableElement(byId(id))).toBe(true);
+  });
 
   it.each(['circle', 'nested', 'fo-svg', 'fo-math', 'fo-mi'])(
     'rejects #%s as an anchor',

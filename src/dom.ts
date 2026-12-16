@@ -315,15 +315,20 @@ export function isHTMLElement(el: Element): el is HTMLElement {
  * can position. The polyfill positions HTML elements only. An outer `<svg>` or
  * a MathML element can be an anchor, but not a target.
  */
-export const getTargetElements = (
+export function getTargetElements(
   roots: AnchorPositioningRoot[],
   selector: string,
-) => querySelectorAllRoots(roots, selector).filter(isHTMLElement);
+) {
+  return querySelectorAllRoots(roots, selector).filter(isHTMLElement);
+}
 
 /**
- * Checks whether an element can be an anchor. Browsers accept HTML elements,
- * an outer `<svg>`, and MathML elements, but not the elements inside an
- * `<svg>`.
+ * Checks whether an element can be an anchor. HTML elements, an outer `<svg>`,
+ * and MathML elements can be anchors. SVG and MathML elements inside an
+ * `<svg>` cannot, as in browsers with native support.
+ *
+ * An HTML element inside a `<foreignObject>` is accepted. Browsers with native
+ * support accept it only for a target inside the same `<foreignObject>`.
  */
 export function isAnchorableElement(el: Element) {
   return isHTMLElement(el) || !el.closest('svg *');

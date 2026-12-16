@@ -115,22 +115,21 @@ export async function isAcceptableAnchorElement(
   // before reaching query el’s containing block
   // is either not absolutely positioned or precedes query el in the tree order.
   if (elContainingBlock !== queryElContainingBlock) {
-    let currentCB: Element | Window;
-    const anchorCBchain: (typeof currentCB)[] = [];
+    let currentCB: Element | Window = elContainingBlock;
+    const anchorCBchain: Element[] = [];
 
-    currentCB = elContainingBlock;
     while (
       currentCB &&
       currentCB !== queryElContainingBlock &&
-      currentCB !== window
+      !isWindow(currentCB)
     ) {
       anchorCBchain.push(currentCB);
-      currentCB = await getContainingBlock(currentCB as Element);
+      currentCB = await getContainingBlock(currentCB);
     }
     const lastInChain = anchorCBchain[anchorCBchain.length - 1];
 
     if (
-      lastInChain instanceof Element &&
+      lastInChain &&
       !(!isAbsolutelyPositioned(lastInChain) || precedes(lastInChain, queryEl))
     ) {
       return false;

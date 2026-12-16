@@ -1,7 +1,11 @@
 import { nanoid } from 'nanoid/non-secure';
 
 import { POLYFILLED_STYLE_ATTRIBUTE, SHIFTED_PROPERTIES } from './cascade.js';
-import { isHTMLElement, querySelectorAllRoots } from './dom.js';
+import {
+  isAnchorableElement,
+  isHTMLElement,
+  querySelectorAllRoots,
+} from './dom.js';
 import {
   type AnchorPositioningRoot,
   type NormalizedAnchorPositioningPolyfillOptions,
@@ -91,7 +95,7 @@ let inlineAnchorStylesRegex: RegExp | undefined;
  * @param el The element to check.
  * @returns True if the element has inline styles used by the polyfill.
  */
-export function hasInlineAnchorStyles(el: HTMLElement) {
+export function hasInlineAnchorStyles(el: Element) {
   if (!inlineAnchorStylesRegex) {
     // While there is overlap in the terms (`margin` and `margin-block-start`),
     // reducing the list to only the shortest distinct terms doesn't
@@ -156,10 +160,7 @@ function fetchInlineStyles(
 ) {
   const elementsWithInlineAnchorStyles = getInlineStyleCandidates(
     options,
-  ).filter(
-    (el): el is HTMLElement =>
-      el instanceof HTMLElement && hasInlineAnchorStyles(el),
-  );
+  ).filter((el) => isAnchorableElement(el) && hasInlineAnchorStyles(el));
   const inlineStyles: Partial<StyleData>[] = [];
 
   elementsWithInlineAnchorStyles.forEach((el) => {

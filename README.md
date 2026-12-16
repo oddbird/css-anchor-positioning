@@ -320,7 +320,15 @@ parent is not an SVG element. The polyfill ignores a target that is not an HTML
 element. To position an `<svg>` or a MathML element, wrap it in an HTML element
 and make the wrapper the target.
 
-Elements inside an `<svg>`, such as `<circle>` or `<g>`, cannot be anchors.
+These cases are not supported:
+
+- SVG and MathML elements inside an `<svg>`, such as `<circle>` or `<g>`, cannot
+  be anchors.
+- An HTML element inside a `<foreignObject>` can be an anchor for any target.
+  Browsers with native support accept it only for a target inside the same
+  `<foreignObject>`.
+- The polyfill does not read a `<style>` element inside an `<svg>`. Put anchor
+  styles in a stylesheet outside the `<svg>`, or in a `style` attribute.
 
 ### Inline styles
 
