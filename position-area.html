@@ -560,6 +560,29 @@
       <p>Should be positioned on anchor-center, not center.</p>
     </section>
 
+    <section class="position-area-demo-item" id="svg-right">
+      <h2>
+        <a href="#svg-right" aria-hidden="true">🔗</a>
+        <code>right</code> on an <code>&lt;svg&gt;</code> ✅
+      </h2>
+      <div style="position: relative" class="demo-elements">
+        <div class="anchor">Anchor</div>
+        <svg
+          class="target svg-right"
+          width="40"
+          height="40"
+          viewBox="0 0 40 40"
+          aria-hidden="true"
+        >
+          <circle cx="20" cy="20" r="20" />
+        </svg>
+      </div>
+      <p>
+        The polyfill does not support <code>anchor-center</code>, so the target
+        is centered vertically in the containing block, not on the anchor.
+      </p>
+    </section>
+
     <section id="sponsor">
       <h2>Sponsor OddBird’s OSS Work</h2>
       <p>

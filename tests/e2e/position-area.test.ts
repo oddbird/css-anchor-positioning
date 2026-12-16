@@ -467,3 +467,17 @@ test.describe('with `positionAreaContainingBlock: auto`', () => {
     );
   });
 });
+
+test('applies `position-area` to an outer `<svg>`', async ({ page }) => {
+  await applyPolyfill(page);
+  const section = page.locator('#svg-right');
+  const anchor = section.locator('.anchor');
+  const target = section.locator('svg.target');
+
+  await expect(async () => {
+    const anchorBox = await anchor.boundingBox();
+    const targetBox = await target.boundingBox();
+    // Target left should be aligned with anchor right
+    expect(targetBox!.x).toBeCloseTo(anchorBox!.x + anchorBox!.width, 0);
+  }).toPass();
+});

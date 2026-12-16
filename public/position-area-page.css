@@ -140,3 +140,8 @@
   position: fixed;
   position-area: end;
 }
+
+.target.svg-right {
+  position-area: right;
+  fill: var(--brand-orange);
+}
