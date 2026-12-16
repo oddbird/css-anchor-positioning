@@ -11,6 +11,7 @@ import {
   boxPlatform,
   getCSSPropertyValue,
   getOffsetParent,
+  isBoxElement,
 } from './dom.js';
 import { fetchCSS } from './fetch.js';
 import {
@@ -611,7 +612,9 @@ async function applyPositionFallbacks(
     return;
   }
 
-  const targets: NodeListOf<HTMLElement> = document.querySelectorAll(targetSel);
+  const targets = [...document.querySelectorAll(targetSel)].filter(
+    isBoxElement,
+  );
 
   for (const target of targets) {
     let checking = false;
@@ -623,7 +626,9 @@ async function applyPositionFallbacks(
       // an empty object instead of a reference element avoids unnecessarily
       // watching for irrelevant changes.
       {} as VirtualElement,
-      target,
+      // Floating UI types its floating element as an `HTMLElement`, but it
+      // also works with the `<svg>` and MathML elements that we accept.
+      target as HTMLElement,
       async () => {
         // If this auto-update was triggered while the polyfill is already
         // looping through the possible `position-try-fallbacks` blocks, do not
