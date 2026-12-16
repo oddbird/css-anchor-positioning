@@ -50,7 +50,7 @@ function precedes(self: Element, other: Element) {
 }
 
 /** https://drafts.csswg.org/css-display-4/#formatting-context */
-async function getFormattingContext(element: Element) {
+function getFormattingContext(element: Element) {
   return getBoxOffsetParent(element);
 }
 
@@ -59,7 +59,7 @@ async function getContainingBlock(element: Element) {
   if (
     !['absolute', 'fixed'].includes(getCSSPropertyValue(element, 'position'))
   ) {
-    return await getFormattingContext(element);
+    return getFormattingContext(element);
   }
 
   let currentParent = element.parentElement;

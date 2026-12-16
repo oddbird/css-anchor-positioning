@@ -15,7 +15,7 @@ import parse from 'css-tree/parser';
 import { clone } from 'css-tree/utils';
 import { nanoid } from 'nanoid/non-secure';
 
-import { type BoxElement, getCSSPropertyValue, type Selector } from './dom.js';
+import { getCSSPropertyValue, type Selector } from './dom.js';
 import type { AnchorPositioningRoot } from './polyfill.js';
 
 export const INSTANCE_UUID = nanoid();
@@ -65,7 +65,7 @@ export function getDeclarationValue(node: DeclarationWithValue) {
 }
 
 export interface StyleData {
-  el?: BoxElement;
+  el?: Element;
   css: string;
   url?: URL;
   changed?: boolean;
