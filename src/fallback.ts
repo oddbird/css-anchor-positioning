@@ -377,11 +377,8 @@ const getValueAST = (property: string, val: string) => {
 
 let revertKeyword: 'revert' | 'initial' | undefined;
 
-// `revert` needs Chrome 84 and Firefox 67. Older browsers drop the declaration,
-// so a flipped element would keep both insets. `initial` is the closest value
-// they support. It differs from `revert` only where the browser's default
-// styles set an inset or margin, for example the margins of `<p>` or the
-// `auto` margins of `<dialog>`.
+// `revert` needs Chrome 84 and Firefox 67. In older browsers, use `initial`,
+// the closest value that they support.
 function getRevertKeyword() {
   revertKeyword ??=
     typeof CSS === 'undefined' ||
@@ -405,6 +402,10 @@ export function applyTryTacticToBlock(
 
     // If we're changing the property, revert the original if it hasn't been set.
     if (newKey !== key) {
+      // Without `revert` support, the browser would drop this declaration and
+      // the flipped element would keep both insets. `initial` differs from
+      // `revert` only where default browser styles set an inset or margin,
+      // for example the margins of `<p>` or the `auto` margins of `<dialog>`.
       declarations[key] ??= getRevertKeyword();
     }
 
