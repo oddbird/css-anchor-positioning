@@ -808,7 +808,22 @@ async function position(rules: AnchorPositions, useAnimationFrame = false) {
 
 export type AnchorPositioningRoot = Document | HTMLElement | ShadowRoot;
 
+export type AllowCrossOriginLinks =
+  boolean | ((url: URL, link: HTMLLinkElement) => boolean);
+
 export interface AnchorPositioningPolyfillOptions {
+  /**
+   * Whether the polyfill reads `<link>` stylesheets from other origins. The
+   * server must send CORS headers for these files.
+   *
+   * - `false` (default): only read same-origin stylesheets.
+   * - `true`: also read all cross-origin stylesheets.
+   * - a function: read a cross-origin stylesheet only if the function returns
+   *   `true` for its URL and `<link>` element.
+   * @default false
+   */
+  allowCrossOriginLinks?: AllowCrossOriginLinks;
+
   // Whether to use `requestAnimationFrame()` when updating target elements’
   // positions
   useAnimationFrame?: boolean;
@@ -851,6 +866,7 @@ export interface AnchorPositioningPolyfillOptions {
 
 /** @internal */
 export interface NormalizedAnchorPositioningPolyfillOptions {
+  allowCrossOriginLinks?: AllowCrossOriginLinks;
   elements?: HTMLElement[];
   excludeInlineStyles?: boolean;
   positionAreaContainingBlock: PositionAreaContainingBlock;
@@ -876,6 +892,13 @@ function normalizePolyfillOptions(
 
   if (!Array.isArray(options.roots) || options.roots.length === 0) {
     options.roots = [document];
+  }
+
+  if (
+    options.allowCrossOriginLinks !== true &&
+    typeof options.allowCrossOriginLinks !== 'function'
+  ) {
+    options.allowCrossOriginLinks = false;
   }
 
   return Object.assign(options, {
