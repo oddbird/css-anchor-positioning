@@ -469,7 +469,7 @@ describe('polyfill without a global `ShadowRoot`', () => {
     // parent element, so it checks whether the root node is a shadow root.
     document.body.innerHTML = `
       <style>.target { position: absolute; top: anchor(--a bottom); }</style>
-      <div style="anchor-name: --a">Anchor</div>
+      <div id="anchor" style="anchor-name: --a">Anchor</div>
       <div class="target">Target</div>
     `;
     const descriptor = Object.getOwnPropertyDescriptor(
@@ -479,7 +479,13 @@ describe('polyfill without a global `ShadowRoot`', () => {
     try {
       Reflect.deleteProperty(globalThis, 'ShadowRoot');
 
-      await expect(polyfill()).resolves.toBeDefined();
+      const rules = await polyfill();
+
+      // The anchor is valid, so `top` resolves against it.
+      const top = rules['.target']?.declarations?.top;
+      expect(top).toHaveLength(1);
+      expect(top?.[0].targetEl).toBe(document.querySelector('.target'));
+      expect(top?.[0].anchorEl).toBe(document.getElementById('anchor'));
     } finally {
       Object.defineProperty(globalThis, 'ShadowRoot', descriptor);
     }
