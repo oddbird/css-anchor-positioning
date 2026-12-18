@@ -26,6 +26,92 @@ async function applyPolyfill(page: Page) {
   });
 }
 
+// https://github.com/oddbird/css-anchor-positioning/pull/512
+test.describe('a target that is already wrapped', () => {
+  // Without a doctype, the page is in quirks mode, where Firefox gives the
+  // `<html>` element no height on a page with only positioned content.
+  const html = (extraCSS: string) => `<!doctype html>
+    <style>
+      body { margin: 0; }
+      #anchor {
+        anchor-name: --a;
+        position: absolute;
+        top: 200px;
+        left: 200px;
+        width: 50px;
+        height: 50px;
+      }
+      .target {
+        position: absolute;
+        position-anchor: --a;
+        position-area: bottom;
+        width: 20px;
+        height: 20px;
+      }
+      ${extraCSS}
+    </style>
+    <div id="anchor"></div>
+    <div id="target" class="target alt"></div>
+    <script type="module">
+      import polyfill from '/src/index-fn.ts';
+      window.runPolyfill = polyfill;
+    </script>
+  `;
+
+  // Layout can settle after `polyfill()` resolves, so retry the measurement.
+  // On failure, the message shows the boxes, to help find the cause.
+  async function expectTargetEdge(
+    page: Page,
+    edge: 'top' | 'bottom',
+    expected: number,
+  ) {
+    await expect(async () => {
+      const boxes = await page.evaluate(() => {
+        const target = document.getElementById('target')!;
+        const box = (el: Element | null) => {
+          if (!el) return null;
+          const { top, bottom, left, right } = el.getBoundingClientRect();
+          return { top, bottom, left, right };
+        };
+        return {
+          target: box(target),
+          parent: target.parentElement?.tagName,
+          wrapper: box(target.parentElement),
+          anchor: box(document.getElementById('anchor')),
+        };
+      });
+      expect(
+        Math.abs(boxes.target![edge] - expected),
+        JSON.stringify(boxes),
+      ).toBeLessThanOrEqual(1);
+    }).toPass({ timeout: 5000 });
+  }
+
+  test('keeps its anchor for a second position-area rule', async ({ page }) => {
+    await page.setContent(html('.target.alt { position-area: top; }'));
+    await page.waitForFunction(() => 'runPolyfill' in window);
+    await page.evaluate(() =>
+      (
+        window as unknown as { runPolyfill: () => Promise<unknown> }
+      ).runPolyfill(),
+    );
+    await expectTargetEdge(page, 'bottom', 200);
+  });
+
+  test('keeps its anchor when the polyfill runs again', async ({ page }) => {
+    await page.setContent(html(''));
+    await page.waitForFunction(() => 'runPolyfill' in window);
+    for (let run = 0; run < 2; run++) {
+      await page.evaluate(() =>
+        (
+          window as unknown as { runPolyfill: () => Promise<unknown> }
+        ).runPolyfill(),
+      );
+    }
+    await expectTargetEdge(page, 'top', 250);
+  });
+});
+
 test('applies polyfill for position-area`', async ({ page }) => {
   await applyPolyfill(page);
   const section = page.locator('#spanleft-top');
