@@ -72,17 +72,22 @@ export const SHORTHAND_LONGHANDS: Readonly<
 };
 
 // For each margin longhand, the number of longhands of its shorthand, and its
-// position among them.
+// position among them. A plain loop builds it, because `Object.fromEntries`
+// and `Array.prototype.flatMap` need Chrome 73 and 69, and this code runs when
+// the module loads.
 export const MARGIN_LONGHAND_POSITIONS: Readonly<
   Partial<Record<string, { count: number; index: number }>>
-> = Object.fromEntries(
-  MARGIN_SHORTHAND_PROPS.flatMap((shorthand) =>
-    (SHORTHAND_LONGHANDS[shorthand] ?? []).map((longhand, index, longhands) => [
-      longhand,
-      { count: longhands.length, index },
-    ]),
-  ),
-);
+> = (() => {
+  const positions: Partial<Record<string, { count: number; index: number }>> =
+    {};
+  for (const shorthand of MARGIN_SHORTHAND_PROPS) {
+    const longhands = SHORTHAND_LONGHANDS[shorthand] ?? [];
+    longhands.forEach((longhand, index) => {
+      positions[longhand] = { count: longhands.length, index };
+    });
+  }
+  return positions;
+})();
 
 /**
  * Get the value of each longhand from the values of a shorthand with
