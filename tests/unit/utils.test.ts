@@ -46,6 +46,21 @@ describe('getAST', () => {
     getAST(cssText, true);
     expect(cssParseErrors.size).toBe(1);
   });
+  it('stores a short message when `padStart` is missing', () => {
+    // css-tree builds its message with `padStart`, which needs Chrome 57.
+    const padStart = String.prototype.padStart;
+    // @ts-expect-error Simulate a browser without `padStart`.
+    delete String.prototype.padStart;
+    try {
+      getAST('a { color; red; } ', true);
+    } finally {
+      String.prototype.padStart = padStart;
+    }
+    expect(Array.from(cssParseErrors, (err) => err.formattedMessage)).toEqual([
+      'Parse error near: color;',
+      'Parse error near: red;',
+    ]);
+  });
 });
 
 describe('getRootStyleContainer', () => {
