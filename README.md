@@ -121,6 +121,7 @@ value of `window.ANCHOR_POSITIONING_POLYFILL_OPTIONS`.
 <script type="module">
   if (!("anchorName" in document.documentElement.style)) {
     window.ANCHOR_POSITIONING_POLYFILL_OPTIONS = {
+      allowCrossOriginLinks: false,
       elements: undefined,
       excludeInlineStyles: false,
       positionAreaContainingBlock: true,
@@ -141,6 +142,7 @@ an argument.
     const { default: polyfill } = await import("https://unpkg.com/@oddbird/css-anchor-positioning/dist/css-anchor-positioning-fn.min.js");
 
     polyfill({
+      allowCrossOriginLinks: false,
       elements: undefined,
       excludeInlineStyles: false,
       positionAreaContainingBlock: true,
@@ -150,6 +152,44 @@ an argument.
   }
 </script>
 ```
+
+### allowCrossOriginLinks
+
+type: `boolean | ((url: URL, link: HTMLLinkElement) => boolean)`, default:
+`false`
+
+By default, the polyfill only reads `<link>` stylesheets from the same origin as
+the page. Set this option to also read stylesheets from other origins, for
+example from a CDN:
+
+- `true`: read all cross-origin stylesheets.
+- a function: read a cross-origin stylesheet only if the function returns
+  `true` for its URL and `<link>` element.
+
+```js
+polyfill({
+  allowCrossOriginLinks: (url, link) =>
+    link.hasAttribute('data-anchor-polyfill'),
+  // or: (url) => url.origin === 'https://cdn.jsdelivr.net'
+});
+```
+
+The server must send CORS headers (`Access-Control-Allow-Origin`) for these
+files. If a cross-origin stylesheet cannot be loaded, the polyfill logs a
+warning and skips it. The request keeps the `integrity` and `referrerpolicy`
+attributes of the `<link>`, and only sends credentials if the `<link>` has
+`crossorigin="use-credentials"`. A `<link>` with `integrity` but without
+`crossorigin` is skipped, as the browser does not apply it either.
+
+The polyfill replaces the `<link>` with a `<style>` element. For cross-origin
+stylesheets, it makes relative URLs in `url()` and `@import` absolute, so they
+still resolve against the stylesheet.
+
+A cross-origin `<link>` in the [`elements`](#elements) option is only read if
+`allowCrossOriginLinks` also allows it. If the `<link>` has no `crossorigin`
+attribute, the browser and the polyfill send different requests (`no-cors` and
+`cors`), so the browser can download the file twice. Add `crossorigin` to the
+`<link>` to avoid this.
 
 ### elements
 

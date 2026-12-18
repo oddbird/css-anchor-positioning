@@ -80,6 +80,9 @@ export interface StyleData {
   el?: HTMLElement;
   css: string;
   url?: URL;
+  // Whether `url` has a different origin than the page. Set only for `<link>`
+  // elements that `allowCrossOriginLinks` opts in.
+  crossOrigin?: boolean;
   changed?: boolean;
   // The constructed stylesheet this data came from, when the styles were
   // adopted via `adoptedStyleSheets` rather than a `<style>`/`<link>` element.
