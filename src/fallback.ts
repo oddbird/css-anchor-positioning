@@ -6,6 +6,7 @@ import type {
   Identifier,
   Raw,
   Rule,
+  Selector,
   SelectorList,
   Value,
 } from 'css-tree';
@@ -579,6 +580,34 @@ export function getPositionTryRules(node: Atrule) {
   return {};
 }
 
+const GENERATED_FALLBACK_SELECTOR =
+  /^\[data-anchor-polyfill=".*-try-[\w-]{12}"\]$/;
+
+/**
+ * Remove the fallback rules that an earlier run of the polyfill added to the
+ * top of a stylesheet, so a repeated run does not add another copy. Each run
+ * scopes its rules to a new random `data-anchor-polyfill` value, so the rules
+ * from earlier runs never match again. Only a rule whose whole selector is a
+ * generated `data-anchor-polyfill` value (ending in `-try-` and a 12-character
+ * id) is removed, so author rules that use the attribute are kept. An author
+ * rule whose whole selector has that exact form is removed too.
+ */
+function removeGeneratedFallbackRules(ast: CssNode) {
+  let removed = false;
+  if (ast.type === 'StyleSheet') {
+    ast.children.forEach((node, item, list) => {
+      if (
+        node.type === 'Rule' &&
+        GENERATED_FALLBACK_SELECTOR.test(generateCSS(node.prelude))
+      ) {
+        list.remove(item);
+        removed = true;
+      }
+    });
+  }
+  return removed;
+}
+
 /**
  * Build the selector that scopes a generated fallback rule to the targets that
  * use it. The id can contain the target's selector, which can contain quotes
@@ -593,6 +622,35 @@ export function getFallbackSelector(uuid: string) {
     value: { type: 'String', value: uuid },
     flags: null,
   });
+}
+
+// Marks the generated `<style>` that holds the fallback rules for inline styles
+const INLINE_FALLBACK_STYLE_ATTRIBUTE = 'data-anchor-polyfill-inline-fallbacks';
+
+/**
+ * Remove the rules from an earlier run in the generated `<style>` for inline
+ * styles whose fallback names are in `names`, because this run adds new rules
+ * for them. The name in a fallback id stays the same between runs. Rules for
+ * other names stay, because they can belong to inline targets that this run
+ * does not read (for example with the `elements` option).
+ */
+function removeReplacedInlineFallbackRules(css: string, names: Set<string>) {
+  const ast = getAST(css);
+  if (ast.type === 'StyleSheet') {
+    ast.children.forEach((node, item, list) => {
+      if (node.type !== 'Rule' || node.prelude.type !== 'SelectorList') return;
+      const attr = (node.prelude.children.first as Selector | null)?.children
+        .first;
+      if (
+        attr?.type === 'AttributeSelector' &&
+        attr.value?.type === 'String' &&
+        names.has(attr.value.value.replace(/-try-[\w-]{12}$/, ''))
+      ) {
+        list.remove(item);
+      }
+    });
+  }
+  return generateCSS(ast);
 }
 
 // Whether the style data holds an element's inline styles, rather than a
@@ -638,10 +696,11 @@ export function parsePositionFallbacks(styleData: StyleData[]) {
   // targets with inline `position-try-fallbacks` go into a generated `<style>`
   // for each tree instead. It is added to `styleData`, so that later steps
   // rewrite its `anchor()` functions. `transformCSS` adds it to the DOM, so
-  // nothing is left behind if a later step fails.
+  // nothing is left behind if a later step fails. A repeated run reuses the
+  // `<style>` from an earlier run, so a new one is not added each time.
   const inlineFallbackStyles = new Map<
     StyleContainer,
-    { data: StyleData; added: Set<string> }
+    { data: StyleData; added: Set<string>; previousCSS: string }
   >();
   // With `create` false, this does not create the `<style>` for the tree.
   const getInlineFallbackStyles = (el: HTMLElement, create = true) => {
@@ -649,11 +708,19 @@ export function parsePositionFallbacks(styleData: StyleData[]) {
     if (!container) return undefined;
     let styles = inlineFallbackStyles.get(container);
     if (!styles && create) {
-      const styleEl = document.createElement('style');
-      styleEl.setAttribute(POLYFILLED_STYLE_ATTRIBUTE, 'true');
+      let styleEl = container.querySelector<HTMLStyleElement>(
+        `style[${INLINE_FALLBACK_STYLE_ATTRIBUTE}]`,
+      );
+      const previousCSS = styleEl?.textContent ?? '';
+      if (!styleEl) {
+        styleEl = document.createElement('style');
+        styleEl.setAttribute(POLYFILLED_STYLE_ATTRIBUTE, 'true');
+        styleEl.setAttribute(INLINE_FALLBACK_STYLE_ATTRIBUTE, 'true');
+      }
       styles = {
         data: { el: styleEl, css: '', changed: true, container },
         added: new Set(),
+        previousCSS,
       };
       inlineFallbackStyles.set(container, styles);
     }
@@ -663,13 +730,13 @@ export function parsePositionFallbacks(styleData: StyleData[]) {
   // Then, find all `position-try` and related declarations,
   // and add in block contents (scoped to unique data-attrs)
   for (const styleObj of styleData) {
-    let changed = false;
     // The fallback names that have a generated rule in this stylesheet (inline
     // styles use the set of their tree instead). A name that comes up again,
     // for example in an `@media` rule, keeps its fallback, so that every id
     // has a rule.
     const fallbacksAdded = new Set<string>();
     const ast = getAST(styleObj.css);
+    let changed = removeGeneratedFallbackRules(ast);
     walk(ast, {
       visit: 'Declaration',
       enter(node) {
@@ -819,7 +886,11 @@ export function parsePositionFallbacks(styleData: StyleData[]) {
       styleObj.changed = true;
     }
   }
-  for (const { data } of inlineFallbackStyles.values()) {
+  for (const { data, added, previousCSS } of inlineFallbackStyles.values()) {
+    if (previousCSS) {
+      data.css =
+        removeReplacedInlineFallbackRules(previousCSS, added) + data.css;
+    }
     styleData.push(data);
   }
   return { fallbackTargets, validPositions };
