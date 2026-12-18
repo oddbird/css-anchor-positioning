@@ -425,7 +425,7 @@ describe('polyfill run more than once', () => {
     document.body.innerHTML = `
       <div id="anchor" style="anchor-name: --a; width: 100px">Anchor</div>
       <div id="target"
-           style="position: absolute; inset: anchor(--a bottom) 0; left: anchor(--a right)">
+           style="position: absolute; inset: anchor(--a bottom) 0; left: anchor(--a right); margin: 1px 2px; margin-block: 3px">
         Target
       </div>
     `;
@@ -499,6 +499,8 @@ describe('polyfill run more than once', () => {
           position: absolute;
           position-anchor: --a;
           top: anchor(bottom);
+          margin: 1px 2px 3px;
+          margin-inline: 4px;
           position-try-fallbacks: --up;
         }
         @position-try --up {

@@ -1,6 +1,7 @@
 import type * as csstree from 'css-tree';
 
 import {
+  applyTryTacticsToAtRule,
   applyTryTacticsToSelector,
   getFallbackName,
   getPositionTryDeclaration,
@@ -80,20 +81,6 @@ describe('fallback', () => {
           },
         ],
         [
-          'margin shorthand',
-          `${propWrap('margin')}: 5px 15px 25px 35px;`,
-          {
-            margin: '25px 15px 5px 35px',
-          },
-        ],
-        [
-          'margin shorthand 3 values',
-          `${propWrap('margin')}: 5px 15px 25px;`,
-          {
-            margin: '25px 15px 5px',
-          },
-        ],
-        [
           'margin long hands',
           `${propWrap('margin-top')}: 5px;
           ${propWrap('margin-bottom')}: 15px;
@@ -108,13 +95,17 @@ describe('fallback', () => {
           },
         ],
         [
-          'margin medium hands',
-          `${propWrap('margin-block')}: 5px 25px;
-          ${propWrap('margin-inline')}: 15px 35px;
+          'margin logical long hands',
+          `${propWrap('margin-block-start')}: 5px;
+          ${propWrap('margin-block-end')}: 15px;
+          ${propWrap('margin-inline-start')}: 25px;
+          ${propWrap('margin-inline-end')}: 35px;
           `,
           {
-            'margin-block': '25px 5px',
-            'margin-inline': '15px 35px',
+            'margin-block-end': '5px',
+            'margin-block-start': '15px',
+            'margin-inline-start': '25px',
+            'margin-inline-end': '35px',
           },
         ],
       ])('%s', (name, styles, expected) => {
@@ -135,6 +126,61 @@ describe('fallback', () => {
         expect(applyTryTacticsToSelector('#ref', ['flip-block'])).toEqual({
           top: 'revert',
           bottom: 'anchor(top)',
+        });
+      });
+
+      it('picks margin longhands from shorthand values', () => {
+        // The computed value of a shifted longhand from a shorthand with a
+        // `var()`, such as `margin: var(--m) 0` with `--m: 10px 20px`.
+        // https://github.com/oddbird/css-anchor-positioning/issues/506
+        setup(
+          `${propWrap('margin-top')}: 10px 20px 0;
+          ${propWrap('margin-right')}: 10px 20px 0;
+          ${propWrap('margin-bottom')}: 10px 20px 0;
+          ${propWrap('margin-left')}: 10px 20px 0;
+          ${propWrap('margin-block-start')}: 1px 2px;
+          ${propWrap('margin-block-end')}: 1px 2px;`,
+        );
+        expect(applyTryTacticsToSelector('#ref', ['flip-block'])).toEqual({
+          'margin-top': '0',
+          'margin-bottom': '10px',
+          'margin-left': '20px',
+          'margin-right': '20px',
+          'margin-block-start': '2px',
+          'margin-block-end': '1px',
+        });
+      });
+
+      it('skips margin longhands with too many shorthand values', () => {
+        setup(
+          `${propWrap('margin-block-start')}: 1px 2px 3px;
+          ${propWrap('margin-top')}: anchor-size(height);`,
+        );
+        expect(applyTryTacticsToSelector('#ref', ['flip-block'])).toEqual({
+          'margin-top': 'revert',
+          'margin-bottom': 'anchor-size(height)',
+        });
+      });
+
+      it('keeps margin longhand values that css-tree cannot parse', () => {
+        setup(`${propWrap('margin-top')}: {a};`);
+        expect(() =>
+          applyTryTacticsToSelector('#ref', ['flip-block']),
+        ).not.toThrow();
+      });
+
+      it('skips margin shorthands', () => {
+        // The cascade step shifts the longhands of the shorthands.
+        // https://github.com/oddbird/css-anchor-positioning/issues/506
+        setup(
+          `${propWrap('margin')}: 0;
+          ${propWrap('margin-block')}: 0;
+          ${propWrap('margin-inline')}: 0;
+          ${propWrap('margin-top')}: 10px;`,
+        );
+        expect(applyTryTacticsToSelector('#ref', ['flip-block'])).toEqual({
+          'margin-top': 'revert',
+          'margin-bottom': '10px',
         });
       });
     });
@@ -202,20 +248,6 @@ describe('fallback', () => {
           },
         ],
         [
-          'margin shorthand',
-          `${propWrap('margin')}: 5px 15px 25px 35px;`,
-          {
-            margin: '5px 35px 25px 15px',
-          },
-        ],
-        [
-          'margin shorthand 3 values',
-          `${propWrap('margin')}: 5px 15px 25px;`,
-          {
-            margin: '5px 15px 25px',
-          },
-        ],
-        [
           'margin long hands',
           `${propWrap('margin-top')}: 5px;
           ${propWrap('margin-bottom')}: 15px;
@@ -230,13 +262,17 @@ describe('fallback', () => {
           },
         ],
         [
-          'margin medium hands',
-          `${propWrap('margin-block')}: 5px 25px;
-          ${propWrap('margin-inline')}: 15px 35px;
+          'margin logical long hands',
+          `${propWrap('margin-block-start')}: 5px;
+          ${propWrap('margin-block-end')}: 15px;
+          ${propWrap('margin-inline-start')}: 25px;
+          ${propWrap('margin-inline-end')}: 35px;
           `,
           {
-            'margin-block': '5px 25px',
-            'margin-inline': '35px 15px',
+            'margin-block-start': '5px',
+            'margin-block-end': '15px',
+            'margin-inline-end': '25px',
+            'margin-inline-start': '35px',
           },
         ],
       ])('%s', (name, styles, expected) => {
@@ -370,6 +406,65 @@ describe('fallback', () => {
           expected,
         );
       });
+    });
+  });
+
+  describe('applyTryTacticsToAtRule', () => {
+    // `@position-try` rules are not expanded by the cascade step, so try
+    // tactics flip the values of margin shorthands in them.
+    it.each([
+      [
+        'flip-block',
+        'margin shorthand',
+        { margin: '5px 15px 25px 35px' },
+        { margin: '25px 15px 5px 35px' },
+      ],
+      [
+        'flip-block',
+        'margin shorthand 3 values',
+        { margin: '5px 15px 25px' },
+        { margin: '25px 15px 5px' },
+      ],
+      [
+        'flip-block',
+        'margin medium hands',
+        { 'margin-block': '5px 25px', 'margin-inline': '15px 35px' },
+        { 'margin-block': '25px 5px', 'margin-inline': '15px 35px' },
+      ],
+      [
+        'flip-block',
+        'margin logical long hands',
+        { 'margin-block-start': '5px' },
+        { 'margin-block-start': 'revert', 'margin-block-end': '5px' },
+      ],
+      [
+        'flip-inline',
+        'margin shorthand',
+        { margin: '5px 15px 25px 35px' },
+        { margin: '5px 35px 25px 15px' },
+      ],
+      [
+        'flip-inline',
+        'margin shorthand 3 values',
+        { margin: '5px 15px 25px' },
+        { margin: '5px 15px 25px' },
+      ],
+      [
+        'flip-inline',
+        'margin medium hands',
+        { 'margin-block': '5px 25px', 'margin-inline': '15px 35px' },
+        { 'margin-block': '5px 25px', 'margin-inline': '35px 15px' },
+      ],
+      [
+        'flip-inline',
+        'margin logical long hands',
+        { 'margin-inline-end': '5px' },
+        { 'margin-inline-end': 'revert', 'margin-inline-start': '5px' },
+      ],
+    ] as const)('%s: %s', (tactic, name, declarations, expected) => {
+      expect(
+        applyTryTacticsToAtRule({ uuid: 'test', declarations }, [tactic]),
+      ).toEqual(expected);
     });
   });
 

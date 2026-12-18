@@ -30,12 +30,15 @@ import {
   ACCEPTED_POSITION_TRY_PROPERTIES,
   type AcceptedPositionTryProperty,
   type AnchorSideKeyword,
+  expandShorthandValues,
   INSET_SHORTHAND_PROPS,
   isAnchorSide,
   isInsetProp,
   isMarginProp,
   isSelfAlignmentProp,
   isSizingProp,
+  MARGIN_LONGHAND_POSITIONS,
+  MARGIN_SHORTHAND_PROPS,
 } from './syntax.js';
 import {
   type DeclarationWithValue,
@@ -210,18 +213,64 @@ type InsetRules = Partial<Record<AcceptedPositionTryProperty, string>>;
 function getExistingInsetRules(el: HTMLElement) {
   const rules: InsetRules = {};
   ACCEPTED_POSITION_TRY_PROPERTIES.forEach((prop) => {
-    // Skip inset shorthands. The cascade step expands them, so the longhands
-    // hold their values. The shorthands come after the longhands in the list,
-    // so a fallback rule would write them later, and they would override the
-    // longhands. See
-    // https://github.com/oddbird/css-anchor-positioning/issues/319.
-    if (INSET_SHORTHAND_PROPS.includes(prop)) return;
-    const propVal = getCSSPropertyValue(el, `--${prop}-${INSTANCE_UUID}`);
+    // Skip inset and margin shorthands. The cascade step expands or shifts
+    // their longhands, so the shifted longhands hold their values. The
+    // shorthands come after the longhands in the list, so a fallback rule
+    // would write them later, and they would override the longhands. See
+    // https://github.com/oddbird/css-anchor-positioning/issues/319 and
+    // https://github.com/oddbird/css-anchor-positioning/issues/506.
+    if (
+      INSET_SHORTHAND_PROPS.includes(prop) ||
+      MARGIN_SHORTHAND_PROPS.includes(prop)
+    ) {
+      return;
+    }
+    let propVal = getCSSPropertyValue(el, `--${prop}-${INSTANCE_UUID}`);
+    const marginPosition = MARGIN_LONGHAND_POSITIONS[prop];
+    if (propVal && marginPosition) {
+      propVal = getMarginLonghandValue(prop, propVal, marginPosition);
+    }
     if (propVal) {
       rules[prop] = propVal;
     }
   });
   return rules;
+}
+
+/**
+ * Get the value of a margin longhand from the computed value of its shifted
+ * custom property. A margin shorthand that contains a `var()` gives each of its
+ * shifted longhands the whole shorthand value (see `cascade.ts`), and the
+ * computed value has the `var()` substituted. A margin longhand takes a single
+ * value, so a value with more than one component is a shorthand value, and the
+ * longhand's own value is picked from it. Returns an empty string if the
+ * shorthand value has the wrong number of components.
+ *
+ * A longhand that the author wrote with a `var()` that holds several values
+ * (e.g. `margin-top: var(--m)` with `--m: 10px 20px`) is invalid, and the
+ * browser ignores it. The shifted value cannot tell it apart from a shorthand
+ * value, so a value is picked from it too. This only differs from native
+ * behavior for invalid CSS.
+ *
+ * If css-tree cannot parse the value, the value is returned unchanged.
+ */
+function getMarginLonghandValue(
+  prop: string,
+  value: string,
+  position: { count: number; index: number },
+) {
+  const ast = getValueAST(prop, value);
+  if (ast.type !== 'Value') {
+    return value;
+  }
+  const values = ast.children.toArray();
+  if (values.length <= 1) {
+    return value;
+  }
+  const longhandValue = expandShorthandValues(values, position.count)[
+    position.index
+  ];
+  return longhandValue ? generateCSS(longhandValue) : '';
 }
 
 const tryTacticsPropertyMapping: Record<
@@ -235,6 +284,8 @@ const tryTacticsPropertyMapping: Record<
     'inset-block-end': 'inset-block-start',
     'margin-top': 'margin-bottom',
     'margin-bottom': 'margin-top',
+    'margin-block-start': 'margin-block-end',
+    'margin-block-end': 'margin-block-start',
   },
   'flip-inline': {
     left: 'right',
@@ -243,6 +294,8 @@ const tryTacticsPropertyMapping: Record<
     'inset-inline-end': 'inset-inline-start',
     'margin-left': 'margin-right',
     'margin-right': 'margin-left',
+    'margin-inline-start': 'margin-inline-end',
+    'margin-inline-end': 'margin-inline-start',
   },
   'flip-start': {
     left: 'top',

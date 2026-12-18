@@ -46,6 +46,82 @@ export const MARGIN_PROPS = [
 
 export type MarginProperty = (typeof MARGIN_PROPS)[number];
 
+// Margin shorthands. The cascade step shifts their longhands into custom
+// properties, but does not expand them into native longhands.
+export const MARGIN_SHORTHAND_PROPS: readonly string[] = [
+  'margin-block',
+  'margin-inline',
+  'margin',
+];
+
+/**
+ * The longhands of each inset and margin shorthand, in the order that the
+ * shorthand's values set them.
+ */
+export const SHORTHAND_LONGHANDS: Readonly<
+  Partial<Record<string, readonly string[]>>
+> = {
+  // See https://drafts.csswg.org/css-position/#inset-shorthands
+  inset: ['top', 'right', 'bottom', 'left'],
+  'inset-block': ['inset-block-start', 'inset-block-end'],
+  'inset-inline': ['inset-inline-start', 'inset-inline-end'],
+  // See https://drafts.csswg.org/css-box/#margin-shorthand
+  margin: ['margin-top', 'margin-right', 'margin-bottom', 'margin-left'],
+  'margin-block': ['margin-block-start', 'margin-block-end'],
+  'margin-inline': ['margin-inline-start', 'margin-inline-end'],
+};
+
+// For each margin longhand, the number of longhands of its shorthand, and its
+// position among them. A plain loop builds it, because `Object.fromEntries`
+// and `Array.prototype.flatMap` need Chrome 73 and 69, and this code runs when
+// the module loads.
+export const MARGIN_LONGHAND_POSITIONS: Readonly<
+  Partial<Record<string, { count: number; index: number }>>
+> = (() => {
+  const positions: Partial<Record<string, { count: number; index: number }>> =
+    {};
+  for (const shorthand of MARGIN_SHORTHAND_PROPS) {
+    const longhands = SHORTHAND_LONGHANDS[shorthand] ?? [];
+    longhands.forEach((longhand, index) => {
+      positions[longhand] = { count: longhands.length, index };
+    });
+  }
+  return positions;
+})();
+
+/**
+ * Get the value of each longhand from the values of a shorthand with
+ * `longhandCount` longhands. A shorthand with four longhands takes 1 to 4
+ * values (top, right, bottom, left), and one with two longhands takes 1 or 2
+ * values (start, end). Returns an empty array for the wrong number of values.
+ */
+export function expandShorthandValues<T>(
+  values: readonly T[],
+  longhandCount: number,
+): T[] {
+  const [a, b, c, d] = values;
+  if (longhandCount === 4) {
+    switch (values.length) {
+      case 1:
+        return [a, a, a, a];
+      case 2:
+        return [a, b, a, b];
+      case 3:
+        return [a, b, c, b];
+      case 4:
+        return [a, b, c, d];
+    }
+  } else if (longhandCount === 2) {
+    switch (values.length) {
+      case 1:
+        return [a, a];
+      case 2:
+        return [a, b];
+    }
+  }
+  return [];
+}
+
 export function isMarginProp(property: string): property is MarginProperty {
   return MARGIN_PROPS.includes(property as MarginProperty);
 }

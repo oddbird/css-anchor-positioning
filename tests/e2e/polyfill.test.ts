@@ -633,7 +633,8 @@ test('does not grow inline styles when run more than once', async ({
       <div style="anchor-name: --repeat; width: 100px">Anchor</div>
       <div id="inset-target"
            style="position: absolute; position-anchor: --repeat;
-                  inset: anchor(bottom) auto auto anchor(left)">
+                  inset: anchor(bottom) auto auto anchor(left);
+                  margin: anchor-size(height) 2px; margin-block: 3px">
         Target
       </div>
       <div id="area-target"
