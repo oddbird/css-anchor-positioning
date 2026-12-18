@@ -15,6 +15,13 @@ export const INSET_PROPS = [
 
 export type InsetProperty = (typeof INSET_PROPS)[number];
 
+// Inset shorthands. The cascade step expands them into their longhands.
+export const INSET_SHORTHAND_PROPS: readonly string[] = [
+  'inset-block',
+  'inset-inline',
+  'inset',
+];
+
 export function isInsetProp(
   property: string | AnchorSide,
 ): property is InsetProperty {
