@@ -1,9 +1,11 @@
 import type * as csstree from 'css-tree';
 
 import {
+  applyTryTacticsToAtRule,
   applyTryTacticsToSelector,
   getFallbackName,
   getPositionTryDeclaration,
+  getPositionTryRules,
   parsePositionFallbacks,
 } from '../../src/fallback.js';
 import { getAST, INSTANCE_UUID, type StyleData } from '../../src/utils.js';
@@ -63,6 +65,23 @@ describe('fallback', () => {
           {
             left: 'anchor(right)',
             right: 'anchor(--a left)',
+          },
+        ],
+        [
+          'does not flip logical anchors in inline-axis properties',
+          `${propWrap('left')}: anchor(end);${propWrap('right')}: anchor(start);${propWrap('inset-inline-start')}: anchor(self-start)`,
+          {
+            left: 'anchor(end)',
+            right: 'anchor(start)',
+            'inset-inline-start': 'anchor(self-start)',
+          },
+        ],
+        [
+          'flips logical anchors in block-axis logical properties',
+          `${propWrap('inset-block-start')}: anchor(end);`,
+          {
+            'inset-block-start': 'revert',
+            'inset-block-end': 'anchor(start)',
           },
         ],
         [
@@ -174,6 +193,23 @@ describe('fallback', () => {
           },
         ],
         [
+          'does not flip logical anchors in block-axis properties',
+          `${propWrap('top')}: anchor(end);${propWrap('bottom')}: anchor(start);${propWrap('inset-block-start')}: anchor(self-end)`,
+          {
+            top: 'anchor(end)',
+            bottom: 'anchor(start)',
+            'inset-block-start': 'anchor(self-end)',
+          },
+        ],
+        [
+          'flips logical anchors in inline-axis logical properties',
+          `${propWrap('inset-inline-start')}: anchor(end);`,
+          {
+            'inset-inline-start': 'revert',
+            'inset-inline-end': 'anchor(start)',
+          },
+        ],
+        [
           'position-area left top',
           `${propWrap('position-area')}: left top;`,
           {
@@ -232,6 +268,56 @@ describe('fallback', () => {
         ).toMatchObject(expected);
       });
     });
+    describe('flip-block flip-inline', () => {
+      it('flips logical anchors on both axes', () => {
+        setup(
+          `${propWrap('top')}: anchor(end);${propWrap('left')}: anchor(end)`,
+        );
+        expect(
+          applyTryTacticsToSelector('#ref', ['flip-block', 'flip-inline']),
+        ).toEqual({
+          top: 'revert',
+          bottom: 'anchor(start)',
+          left: 'revert',
+          right: 'anchor(start)',
+        });
+      });
+    });
+
+    describe('flip-block flip-start', () => {
+      it('flips the block axis, then swaps the axes', () => {
+        setup(
+          `${propWrap('top')}: anchor(bottom);${propWrap('left')}: anchor(end)`,
+        );
+        expect(
+          applyTryTacticsToSelector('#ref', ['flip-block', 'flip-start']),
+        ).toEqual({
+          top: 'anchor(end)',
+          left: 'revert',
+          bottom: 'revert',
+          right: 'anchor(left)',
+        });
+      });
+    });
+
+    describe('in a `@position-try` block', () => {
+      it('flips logical anchors only on the flipped axis', () => {
+        expect(
+          applyTryTacticsToAtRule(
+            {
+              uuid: '--p-try-abcdefghijkl',
+              declarations: { top: 'anchor(end)', left: 'anchor(end)' },
+            },
+            ['flip-block'],
+          ),
+        ).toEqual({
+          top: 'revert',
+          bottom: 'anchor(start)',
+          left: 'anchor(end)',
+        });
+      });
+    });
+
     describe('flip-start', () => {
       it.each([
         ['ignores non-inset values', `red:12px`, {}],
@@ -356,6 +442,19 @@ describe('fallback', () => {
           expected,
         );
       });
+    });
+  });
+
+  describe('getPositionTryRules', () => {
+    it('drops `!important` declarations', () => {
+      // https://github.com/oddbird/css-anchor-positioning/issues/507
+      const ast = getAST(
+        '@position-try --p { top: auto; bottom: anchor(top) !important; }',
+      ) as csstree.StyleSheet;
+      const { tryBlock } = getPositionTryRules(
+        ast.children.first as csstree.Atrule,
+      );
+      expect(tryBlock?.declarations).toEqual({ top: 'auto' });
     });
   });
 
