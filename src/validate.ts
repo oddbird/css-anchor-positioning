@@ -60,7 +60,10 @@ let topLayerPseudoClasses: string | undefined;
 
 /**
  * The top-layer pseudo-classes that this browser supports, as one selector
- * list. Older browsers throw on pseudo-classes they do not support.
+ * list. Older browsers throw on pseudo-classes they do not support. This tests
+ * `matches()`, the call that `isTopLayerElement()` makes, and not
+ * `CSS.supports('selector(...)')`, which needs Chrome 83 and Firefox 69.
+ * `:fullscreen` works from Chrome 71 and Firefox 64.
  */
 function getTopLayerPseudoClasses() {
   topLayerPseudoClasses ??= [':modal', ':fullscreen']
@@ -176,8 +179,12 @@ const CONTAINING_BLOCK_CONTAIN = /paint|layout|strict|content/;
 /**
  * Whether an element with the computed style `css` is the containing block
  * for all its absolutely positioned descendants, including fixed ones,
- * whatever its `position` value. On an inline box, only filters count, as in
- * Chromium 159. WebKit 17 does not count them there, so it can differ.
+ * whatever its `position` value. On an inline box, only filters count. This
+ * follows the spec, Chrome and Firefox. Safari before 26 does not count
+ * filters on an inline box (https://bugs.webkit.org/show_bug.cgi?id=265377),
+ * and no Safari counts `will-change: filter` or `backdrop-filter` there
+ * (https://bugs.webkit.org/show_bug.cgi?id=225035). In those cases, the
+ * polyfill picks a different containing block than Safari.
  * https://drafts.csswg.org/css-position-3/#fixed-cb
  */
 function isContainingBlockForAll(css: CSSStyleDeclaration) {

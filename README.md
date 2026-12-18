@@ -262,18 +262,17 @@ following features:
 - the order of anchors in different shadow trees. The polyfill does not sort
   them by flat tree order (see
   https://github.com/oddbird/css-anchor-positioning/issues/511)
-- the order of the top layer. The polyfill picks each anchor once, when it runs:
-  - An element with the `popover` attribute counts as a top-layer element, also
-    while it is closed.
-  - A `<dialog>` counts as a top-layer element only if it is modal when the
-    polyfill runs. If `showModal()` opens it later, the polyfill compares it in
-    DOM order.
-  - The polyfill cannot read the order of the top layer. A nested top-layer
-    element counts as higher than the one around it. Otherwise, an anchor in a
-    different top layer from its target counts as lower, so the target can use
-    it (see https://github.com/oddbird/css-anchor-positioning/issues/95)
-  - In a browser without native popover support, a `popover` element does not
-    count as a top-layer element, also if a popover polyfill is loaded
+- the order of the top layer. The polyfill checks the top layer once, when it
+  runs, so it can pick a different anchor than a browser in these cases:
+  - A `<dialog>` that opens with `showModal()` after the polyfill runs is
+    treated as a normal element, not as part of the top layer.
+  - A closed popover that the page shows with CSS (for example,
+    `[popover] { display: block }`) is treated as part of the top layer.
+  - The polyfill cannot read the order in which top-layer elements opened. If
+    the target and the anchor are in different top-layer elements, and neither
+    is inside the other, the polyfill lets the target use the anchor. A
+    browser allows this only if the anchor's element opened first (see
+    https://github.com/oddbird/css-anchor-positioning/issues/95)
 - vertical/rtl writing-modes for anchor functions (partial support)
 - implicit anchors or the `position-anchor: auto` keyword (pending resolution of
   https://github.com/whatwg/html/pull/9144)
