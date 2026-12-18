@@ -3,6 +3,7 @@
 import js from '@eslint/js';
 import vitest from '@vitest/eslint-plugin';
 import prettier from 'eslint-config-prettier';
+import esX from 'eslint-plugin-es-x';
 import { importX } from 'eslint-plugin-import-x';
 import simpleImportSort from 'eslint-plugin-simple-import-sort';
 import globals from 'globals';
@@ -67,6 +68,26 @@ export default [
         ...globals.browser,
         ...globals.es2021,
       },
+    },
+    // The build (`target: 'es6'`) transpiles new syntax but does not polyfill
+    // new built-ins. Forbid built-ins that are newer than the browsers in the
+    // README (Chrome 54, Edge 79, Firefox 54, Safari 10.1).
+    plugins: { 'es-x': esX },
+    rules: {
+      ...esX.configs['flat/restrict-to-es2016'].rules,
+      // Syntax that the build transpiles.
+      'es-x/no-async-functions': 'off',
+      'es-x/no-async-iteration': 'off',
+      'es-x/no-logical-assignment-operators': 'off',
+      'es-x/no-nullish-coalescing-operators': 'off',
+      'es-x/no-optional-catch-binding': 'off',
+      'es-x/no-optional-chaining': 'off',
+      'es-x/no-rest-spread-properties': 'off',
+      'es-x/no-trailing-function-commas': 'off',
+      // ES2017 built-ins that Chrome 54 and Safari 10.1 support.
+      'es-x/no-object-entries': 'off',
+      'es-x/no-object-getownpropertydescriptors': 'off',
+      'es-x/no-object-values': 'off',
     },
   },
   {

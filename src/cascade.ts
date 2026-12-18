@@ -9,6 +9,7 @@ import {
   PADDING_PROPS,
 } from './syntax.js';
 import {
+  flatMap,
   generateCSS,
   getAST,
   getRootStyleContainer,
@@ -218,7 +219,7 @@ function expandInsetShorthands(
       [`${node.property}-end`, end],
     ];
   }
-  const declarations = longhands.flatMap(([property, value]) =>
+  const declarations = flatMap(longhands, ([property, value]) =>
     value ? [{ property, value }] : [],
   );
   if (!declarations.length) {

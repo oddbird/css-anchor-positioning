@@ -609,6 +609,50 @@ describe('polyfill run more than once', () => {
   );
 });
 
+describe('polyfill with `@position-try`', () => {
+  afterEach(() => {
+    document.head.replaceChildren();
+    document.body.replaceChildren();
+  });
+
+  it('keeps `anchor()` in `@position-try` blocks', async () => {
+    document.head.innerHTML = `
+      <style id="styles">
+        #anchor { anchor-name: --a; }
+        #target {
+          position: absolute;
+          position-anchor: --a;
+          top: anchor(bottom);
+          position-try-fallbacks: --up;
+        }
+        @position-try --up { top: auto; bottom: anchor(top); }
+      </style>
+    `;
+    document.body.innerHTML = `
+      <div id="anchor">Anchor</div>
+      <div id="target">Target</div>
+    `;
+
+    const fallbackRule =
+      /\[data-anchor-polyfill="(--up-try-[\w-]{12})"\]\{top:auto!important;bottom:var\(--anchor-[\w-]{12}\)!important\}/g;
+
+    for (let run = 0; run < 2; run++) {
+      const rules = await polyfill();
+      const css = document.getElementById('styles')!.textContent!;
+      // The block is a template for the generated fallback rules, so a later
+      // run must still find its `anchor()` functions.
+      expect(css).toContain('@position-try --up{top:auto;bottom:anchor(top)}');
+      // Each run generates a fallback rule with its `anchor()` rewritten, and
+      // positions it.
+      const positioned = [...css.matchAll(fallbackRule)].filter(
+        ([, uuid]) =>
+          rules[`[data-anchor-polyfill="${uuid}"]`]?.declarations?.bottom,
+      );
+      expect(positioned).not.toHaveLength(0);
+    }
+  });
+});
+
 describe('polyfill without a global `ShadowRoot`', () => {
   afterEach(() => {
     document.body.replaceChildren();
