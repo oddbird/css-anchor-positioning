@@ -5,6 +5,7 @@ import walk from 'css-tree/walker';
 import { type AnchorPositioningRoot } from './polyfill.js';
 import { ACCEPTED_POSITION_TRY_PROPERTIES, PADDING_PROPS } from './syntax.js';
 import {
+  flatMap,
   generateCSS,
   getAST,
   getRootStyleContainer,
@@ -215,7 +216,7 @@ function expandInsetShorthands(
       [`${node.property}-end`, end],
     ];
   }
-  const declarations = longhands.flatMap(([property, value]) =>
+  const declarations = flatMap(longhands, ([property, value]) =>
     value ? [{ property, value }] : [],
   );
   if (!declarations.length) {
