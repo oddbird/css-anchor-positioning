@@ -33,7 +33,7 @@ export function transformCSS(
   roots?: AnchorPositioningRoot[],
 ) {
   const updatedStyleData: StyleData[] = [];
-  for (const { el, css, changed, sheet } of styleData) {
+  for (const { el, css, changed, sheet, container } of styleData) {
     const updatedObject: StyleData = { el, css, changed: false, sheet };
     if (changed) {
       if (sheet) {
@@ -45,6 +45,9 @@ export function transformCSS(
       } else if (el?.tagName.toLowerCase() === 'style') {
         // Handle inline stylesheets
         el.innerHTML = css;
+        if (container && !el.isConnected) {
+          container.append(el);
+        }
       } else if (el instanceof HTMLLinkElement) {
         // Replace link elements with style elements.
         // We use inline style elements rather than link elements with blob
@@ -54,12 +57,10 @@ export function transformCSS(
         // discussion.
         const styleEl = document.createElement('style');
         styleEl.textContent = css;
-        for (const name of el.getAttributeNames()) {
+        // `el.attributes`, because `getAttributeNames()` needs Chrome 61.
+        for (const { name, value } of Array.from(el.attributes)) {
           if (!name.startsWith('on') && !excludeAttributes.includes(name)) {
-            const attr = el.getAttribute(name);
-            if (attr !== null) {
-              styleEl.setAttribute(name, attr);
-            }
+            styleEl.setAttribute(name, value);
           }
         }
         // Persist the href attribute to help with potential debugging.

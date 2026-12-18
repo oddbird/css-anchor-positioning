@@ -13,6 +13,7 @@ import { clone, List } from 'css-tree/utils';
 import walk from 'css-tree/walker';
 import { nanoid } from 'nanoid/non-secure';
 
+import { POLYFILLED_STYLE_ATTRIBUTE } from './cascade.js';
 import { getCSSPropertyValue } from './dom.js';
 import {
   type AnchorPosition,
@@ -38,10 +39,12 @@ import {
   type DeclarationWithValue,
   generateCSS,
   getAST,
+  getRootStyleContainer,
   getSelectors,
   INSTANCE_UUID,
   isAnchorFunction,
   splitCommaList,
+  type StyleContainer,
   type StyleData,
 } from './utils.js';
 
@@ -143,7 +146,24 @@ function isPositionTryDeclaration(node: CssNode): node is DeclarationWithValue {
   return node.type === 'Declaration' && node.property === 'position-try';
 }
 
-function isPositionTryAtRule(node: CssNode): node is AtRuleRaw {
+// A fallback id is the fallback's name, `-try-`, and random characters. Each run
+// gives a fallback a new id with the same name.
+const FALLBACK_ID_SEPARATOR = '-try-';
+const FALLBACK_ID_RANDOM_LENGTH = 12;
+
+function getFallbackId(name: string) {
+  return `${name}${FALLBACK_ID_SEPARATOR}${nanoid(FALLBACK_ID_RANDOM_LENGTH)}`;
+}
+
+/** The name in a fallback id, which stays the same between runs. */
+export function getFallbackName(id: string) {
+  return id.slice(
+    0,
+    -(FALLBACK_ID_SEPARATOR.length + FALLBACK_ID_RANDOM_LENGTH),
+  );
+}
+
+export function isPositionTryAtRule(node: CssNode): node is AtRuleRaw {
   return node.type === 'Atrule' && node.name === 'position-try';
 }
 
@@ -355,6 +375,20 @@ const getValueAST = (property: string, val: string) => {
   return astDeclaration.value as Value;
 };
 
+let revertKeyword: 'revert' | 'initial' | undefined;
+
+// `revert` needs Chrome 84 and Firefox 67. In older browsers, use `initial`,
+// the closest value that they support.
+function getRevertKeyword() {
+  revertKeyword ??=
+    typeof CSS === 'undefined' ||
+    typeof CSS.supports !== 'function' ||
+    CSS.supports('top', 'revert')
+      ? 'revert'
+      : 'initial';
+  return revertKeyword;
+}
+
 export function applyTryTacticToBlock(
   rules: InsetRules,
   tactic: PositionTryOptionsTryTactics,
@@ -368,7 +402,11 @@ export function applyTryTacticToBlock(
 
     // If we're changing the property, revert the original if it hasn't been set.
     if (newKey !== key) {
-      declarations[key] ??= 'revert';
+      // Without `revert` support, the browser would drop this declaration and
+      // the flipped element would keep both insets. `initial` differs from
+      // `revert` only where default browser styles set an inset or margin,
+      // for example the margins of `<p>` or the `auto` margins of `<dialog>`.
+      declarations[key] ??= getRevertKeyword();
     }
 
     // todo: This does not support percentage anchor-side values, nor anchor
@@ -525,16 +563,52 @@ export function getPositionTryRules(node: Atrule) {
       (d): d is DeclarationWithValue =>
         isDeclaration(d) && isAcceptedPositionTryProperty(d),
     );
+    // A loop, because `Object.fromEntries()` needs Chrome 73.
+    const tryDeclarations: TryBlock['declarations'] = {};
+    for (const d of declarations) {
+      tryDeclarations[d.property as keyof TryBlock['declarations']] =
+        generateCSS(d.value);
+    }
     const tryBlock: TryBlock = {
-      uuid: `${name}-try-${nanoid(12)}`,
-      declarations: Object.fromEntries(
-        declarations.map((d) => [d.property, generateCSS(d.value)]),
-      ),
+      uuid: getFallbackId(name),
+      declarations: tryDeclarations,
     };
 
     return { name, tryBlock };
   }
   return {};
+}
+
+/**
+ * Build the selector that scopes a generated fallback rule to the targets that
+ * use it. The id can contain the target's selector, which can contain quotes
+ * (e.g. `[data-has-inline-styles="..."]`), so it is written as an escaped CSS
+ * string.
+ */
+export function getFallbackSelector(uuid: string) {
+  return generateCSS({
+    type: 'AttributeSelector',
+    name: { type: 'Identifier', name: 'data-anchor-polyfill' },
+    matcher: '=',
+    value: { type: 'String', value: uuid },
+    flags: null,
+  });
+}
+
+// Whether the style data holds an element's inline styles, rather than a
+// stylesheet. See `fetchInlineStyles`. This follows the same order of checks as
+// `transformCSS`.
+function isInlineStyleData(
+  data: StyleData,
+): data is StyleData & { el: HTMLElement } {
+  const { el, sheet } = data;
+  return (
+    !sheet &&
+    el !== undefined &&
+    el.tagName.toLowerCase() !== 'style' &&
+    !(el instanceof HTMLLinkElement) &&
+    el.hasAttribute('data-has-inline-styles')
+  );
 }
 
 export function parsePositionFallbacks(styleData: StyleData[]) {
@@ -560,11 +634,41 @@ export function parsePositionFallbacks(styleData: StyleData[]) {
     });
   }
 
+  // A rule cannot be written into an inline style, so the fallback rules for
+  // targets with inline `position-try-fallbacks` go into a generated `<style>`
+  // for each tree instead. It is added to `styleData`, so that later steps
+  // rewrite its `anchor()` functions. `transformCSS` adds it to the DOM, so
+  // nothing is left behind if a later step fails.
+  const inlineFallbackStyles = new Map<
+    StyleContainer,
+    { data: StyleData; added: Set<string> }
+  >();
+  // With `create` false, this does not create the `<style>` for the tree.
+  const getInlineFallbackStyles = (el: HTMLElement, create = true) => {
+    const container = getRootStyleContainer(el);
+    if (!container) return undefined;
+    let styles = inlineFallbackStyles.get(container);
+    if (!styles && create) {
+      const styleEl = document.createElement('style');
+      styleEl.setAttribute(POLYFILLED_STYLE_ATTRIBUTE, 'true');
+      styles = {
+        data: { el: styleEl, css: '', changed: true, container },
+        added: new Set(),
+      };
+      inlineFallbackStyles.set(container, styles);
+    }
+    return styles;
+  };
+
   // Then, find all `position-try` and related declarations,
   // and add in block contents (scoped to unique data-attrs)
   for (const styleObj of styleData) {
     let changed = false;
-    const fallbacksAdded = new Set();
+    // The fallback names that have a generated rule in this stylesheet (inline
+    // styles use the set of their tree instead). A name that comes up again,
+    // for example in an `@media` rule, keeps its fallback, so that every id
+    // has a rule.
+    const fallbacksAdded = new Set<string>();
     const ast = getAST(styleObj.css);
     walk(ast, {
       visit: 'Declaration',
@@ -590,6 +694,15 @@ export function parsePositionFallbacks(styleData: StyleData[]) {
           // Track which fallbacks have been added to *this* selector.
           const selectorFallbacksAdded = new Set<string>();
           options?.forEach((tryObject) => {
+            const isInline = isInlineStyleData(styleObj);
+            // Whether the generated rule for a fallback name is already in
+            // this stylesheet (or in the generated `<style>` of the tree, for
+            // inline styles)
+            const hasRule = (name: string) =>
+              (isInline
+                ? getInlineFallbackStyles(styleObj.el, false)?.added
+                : fallbacksAdded
+              )?.has(name) ?? false;
             let name;
             // Apply try fallback
             if (tryObject.type === 'at-rule') {
@@ -597,14 +710,13 @@ export function parsePositionFallbacks(styleData: StyleData[]) {
             } else if (tryObject.type === 'try-tactic') {
               // get existing styles and adjust based on the specified tactic
               name = `${selector}-${tryObject.tactics.join('-')}`;
-              const tacticAppliedRules = applyTryTacticsToSelector(
-                selector,
-                tryObject.tactics,
-              );
+              const tacticAppliedRules =
+                !hasRule(name) &&
+                applyTryTacticsToSelector(selector, tryObject.tactics);
               if (tacticAppliedRules) {
                 // add new item to fallbacks store
                 fallbacks[name] = {
-                  uuid: `${selector}-${tryObject.tactics.join('-')}-try-${nanoid(12)}`,
+                  uuid: getFallbackId(name),
                   declarations: tacticAppliedRules,
                 };
               }
@@ -612,21 +724,20 @@ export function parsePositionFallbacks(styleData: StyleData[]) {
               // get `@position-try` block styles and adjust based on the tactic
               name = `${selector}-${tryObject.atRule}-${tryObject.tactics.join('-')}`;
               const declarations = fallbacks[tryObject.atRule];
-              const tacticAppliedRules = applyTryTacticsToAtRule(
-                declarations,
-                tryObject.tactics,
-              );
+              const tacticAppliedRules =
+                !hasRule(name) &&
+                applyTryTacticsToAtRule(declarations, tryObject.tactics);
               if (tacticAppliedRules) {
                 // add new item to fallbacks store
                 fallbacks[name] = {
-                  uuid: `${selector}-${tryObject.atRule}-${tryObject.tactics.join('-')}-try-${nanoid(12)}`,
+                  uuid: getFallbackId(name),
                   declarations: tacticAppliedRules,
                 };
               }
             }
 
             if (name && fallbacks[name]) {
-              const dataAttr = `[data-anchor-polyfill="${fallbacks[name].uuid}"]`;
+              const dataAttr = getFallbackSelector(fallbacks[name].uuid);
               // Store mapping of data-attr to target selectors
               fallbackTargets[dataAttr] ??= [];
               fallbackTargets[dataAttr].push(selector);
@@ -639,12 +750,19 @@ export function parsePositionFallbacks(styleData: StyleData[]) {
                 anchorPosition.fallbacks.push(fallbacks[name]);
               }
 
-              // Inject the generated `@position-try` block once per stylesheet,
-              // scoped to a unique data-attr.
-              if (!fallbacksAdded.has(name)) {
-                fallbacksAdded.add(name);
+              // Inject the generated `@position-try` block once per stylesheet
+              // (or once per tree, for inline styles), scoped to a unique
+              // data-attr.
+              const inlineStyles = isInline
+                ? getInlineFallbackStyles(styleObj.el)
+                : undefined;
+              // An inline target that is not in a document or shadow root has
+              // nowhere to put the rule, so it is skipped.
+              const added = inlineStyles?.added ?? fallbacksAdded;
+              if (!(isInline && !inlineStyles) && !added.has(name)) {
+                added.add(name);
 
-                this.stylesheet?.children.prependData({
+                const fallbackRule: Rule = {
                   type: 'Rule',
                   prelude: {
                     type: 'Raw',
@@ -666,8 +784,13 @@ export function parsePositionFallbacks(styleData: StyleData[]) {
                       ),
                     ),
                   },
-                });
-                changed = true;
+                };
+                if (inlineStyles) {
+                  inlineStyles.data.css += generateCSS(fallbackRule);
+                } else {
+                  this.stylesheet?.children.prependData(fallbackRule);
+                  changed = true;
+                }
               }
             }
           });
@@ -695,6 +818,9 @@ export function parsePositionFallbacks(styleData: StyleData[]) {
       styleObj.css = generateCSS(ast);
       styleObj.changed = true;
     }
+  }
+  for (const { data } of inlineFallbackStyles.values()) {
+    styleData.push(data);
   }
   return { fallbackTargets, validPositions };
 }

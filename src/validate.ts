@@ -11,6 +11,7 @@ import {
 } from './dom.js';
 import { type AnchorPositioningRoot } from './polyfill.js';
 import { WRAPPER_ELEMENT } from './position-area.js';
+import { flatMap } from './utils.js';
 
 // Given a target element's containing block (CB) and an anchor element,
 // determines if the anchor element is a descendant of the target CB.
@@ -412,7 +413,7 @@ function inTreeOrder(candidates: (HTMLElement | PseudoElement)[]) {
     }
     if (!group.has(el)) group.set(el, candidate);
   }
-  return [...groups.values()].flatMap((group) =>
+  return flatMap([...groups.values()], (group) =>
     [...group.entries()]
       .sort(([a], [b]) => (precedes(a, b) ? -1 : 1))
       .map(([, candidate]) => candidate),
@@ -441,10 +442,9 @@ export async function validatedForPositioning(
   }
 
   const anchorElements = inTreeOrder(
-    anchorSelectors
-      // Any element that matches a selector that sets the specified
-      // `anchor-name` could be a potential match.
-      .flatMap((sel) => getElementsBySelector(sel, options))
+    // Any element that matches a selector that sets the specified
+    // `anchor-name` could be a potential match.
+    flatMap(anchorSelectors, (sel) => getElementsBySelector(sel, options))
       // Narrow down the potential match elements to just the ones whose
       // computed `anchor-name` matches the specified one. This accounts for the
       // `anchor-name` value that was actually applied by the CSS cascade.

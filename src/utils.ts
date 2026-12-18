@@ -24,7 +24,9 @@ export const INSTANCE_UUID = nanoid();
  *
  * Not included in the store in parse.ts, as it has a different lifecycle.
  */
-export const cssParseErrors = new Set() as Set<SyntaxParseError>;
+export const cssParseErrors = new Set() as Set<
+  Pick<SyntaxParseError, 'formattedMessage'>
+>;
 
 export interface DeclarationWithValue extends Declaration {
   value: Value;
@@ -42,8 +44,18 @@ export function getAST(cssText: string, captureErrors = false) {
   return parse(cssText, {
     parseAtrulePrelude: false,
     parseCustomProperty: true,
-    onParseError: (err) => {
-      if (captureErrors) cssParseErrors.add(err);
+    onParseError: (err, fallbackNode) => {
+      if (!captureErrors) return;
+      // css-tree builds `formattedMessage` with `padStart` (Chrome 57) when it
+      // creates the error. In older browsers that throws a `TypeError`, and
+      // css-tree passes the `TypeError` here in place of its own error.
+      cssParseErrors.add(
+        typeof err.formattedMessage === 'string'
+          ? err
+          : {
+              formattedMessage: `Parse error near: ${generate(fallbackNode)}`,
+            },
+      );
     },
   });
 }
@@ -72,6 +84,9 @@ export interface StyleData {
   // The constructed stylesheet this data came from, when the styles were
   // adopted via `adoptedStyleSheets` rather than a `<style>`/`<link>` element.
   sheet?: CSSStyleSheet;
+  // For a `<style>` the polyfill generates: the container to add it to when
+  // it is written to the DOM.
+  container?: StyleContainer;
 }
 
 // The node a polyfill-generated `<style>` is appended to, so its rules apply
@@ -96,9 +111,11 @@ export type GeneratedStyles = Map<StyleContainer, string>;
 // no-op. This allows E2E tests to run, and is only called when a constructed
 // stylesheet is being transformed, indicating the presence of CSSStyleSheet
 // support.
-export const originalReplaceSync =
-  // eslint-disable-next-line @typescript-eslint/no-empty-function
-  globalThis.CSSStyleSheet?.prototype.replaceSync ?? (() => {});
+export const originalReplaceSync: (text: string) => void =
+  typeof CSSStyleSheet !== 'undefined' && CSSStyleSheet.prototype.replaceSync
+    ? CSSStyleSheet.prototype.replaceSync
+    : // eslint-disable-next-line @typescript-eslint/no-empty-function
+      () => {};
 
 // Maps a constructed stylesheet to the original (untransformed) CSS text that
 // was passed to `replaceSync`, so the polyfill can re-parse the source styles.
@@ -303,6 +320,20 @@ export function getSelectors(rule: SelectorList | undefined) {
       } satisfies Selector;
     })
     .toArray();
+}
+
+/**
+ * Maps each item to an array and joins the arrays, like
+ * `Array.prototype.flatMap`, which needs Chrome 69.
+ */
+export function flatMap<T, U>(items: T[], callback: (item: T) => U[]): U[] {
+  const result: U[] = [];
+  for (const item of items) {
+    for (const value of callback(item)) {
+      result.push(value);
+    }
+  }
+  return result;
 }
 
 export function reportParseErrorsOnFailure() {
