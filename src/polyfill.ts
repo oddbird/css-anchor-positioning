@@ -345,14 +345,16 @@ export const resolveAxisInsetValues = (
 };
 
 // Wrap a loop's update so that the promise of its first call goes in `runs`.
-// `autoUpdate` makes that first call when it starts.
+// `autoUpdate` makes that first call when it starts. The stored promise never
+// rejects, so `Promise.all()` waits for every loop. (`Promise.allSettled()`
+// does the same, but needs Chrome 76 and Safari 13.)
 function trackFirstRun(update: () => Promise<void>, runs: Promise<void>[]) {
   let first = true;
   return () => {
     const run = update();
     if (first) {
       first = false;
-      runs.push(run);
+      runs.push(run.catch(() => undefined));
     }
     return run;
   };
@@ -551,7 +553,7 @@ async function applyAnchorPositions(
   }
   // Wait until every loop sets its first values, so that the fallback loops,
   // which start next, do not measure the target with stale values.
-  await Promise.allSettled(firstRuns);
+  await Promise.all(firstRuns);
 }
 
 // How far the target's margin-box overflows each edge of its containing block.
