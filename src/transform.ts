@@ -57,12 +57,10 @@ export function transformCSS(
         // discussion.
         const styleEl = document.createElement('style');
         styleEl.textContent = css;
-        for (const name of el.getAttributeNames()) {
+        // `el.attributes`, because `getAttributeNames()` needs Chrome 61.
+        for (const { name, value } of Array.from(el.attributes)) {
           if (!name.startsWith('on') && !excludeAttributes.includes(name)) {
-            const attr = el.getAttribute(name);
-            if (attr !== null) {
-              styleEl.setAttribute(name, attr);
-            }
+            styleEl.setAttribute(name, value);
           }
         }
         // Persist the href attribute to help with potential debugging.

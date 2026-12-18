@@ -1,6 +1,6 @@
 {
   "name": "@oddbird/css-anchor-positioning",
-  "version": "0.10.2",
+  "version": "0.11.0",
   "description": "Polyfill for the proposed CSS anchor positioning spec",
   "license": "BSD-3-Clause",
   "publishConfig": {
@@ -21,7 +21,7 @@
   "type": "module",
   "main": "./dist/css-anchor-positioning.umd.cjs",
   "module": "./dist/css-anchor-positioning.js",
-  "unpkg": "./dist/css-anchor-positioning.js",
+  "unpkg": "./dist/css-anchor-positioning.min.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
@@ -50,9 +50,11 @@
   ],
   "scripts": {
     "clean": "rimraf dist",
-    "build": "run-s clean build:demo build:dist build:fn",
+    "build": "run-s clean build:demo build:dist build:fn build:min build:fn:min",
     "build:dist": "vite build",
     "build:fn": "cross-env BUILD_FN=1 vite build",
+    "build:min": "cross-env BUILD_MIN=1 vite build",
+    "build:fn:min": "cross-env BUILD_FN=1 BUILD_MIN=1 vite build",
     "build:wpt": "cross-env BUILD_WPT=1 vite build",
     "build:demo": "cross-env BUILD_DEMO=1 vite build",
     "preview": "vite preview",
@@ -101,6 +103,7 @@
     "eslint": "10.16.0",
     "eslint-config-prettier": "10.2.0",
     "eslint-import-resolver-typescript": "4.4.6",
+    "eslint-plugin-es-x": "10.1.0",
     "eslint-plugin-import-x": "4.19.0",
     "eslint-plugin-simple-import-sort": "14.0.0",
     "fetch-mock": "12.6.0",

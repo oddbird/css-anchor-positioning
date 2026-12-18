@@ -376,6 +376,20 @@ const getValueAST = (property: string, val: string) => {
   return astDeclaration.value as Value;
 };
 
+let revertKeyword: 'revert' | 'initial' | undefined;
+
+// `revert` needs Chrome 84 and Firefox 67. In older browsers, use `initial`,
+// the closest value that they support.
+function getRevertKeyword() {
+  revertKeyword ??=
+    typeof CSS === 'undefined' ||
+    typeof CSS.supports !== 'function' ||
+    CSS.supports('top', 'revert')
+      ? 'revert'
+      : 'initial';
+  return revertKeyword;
+}
+
 export function applyTryTacticToBlock(
   rules: InsetRules,
   tactic: PositionTryOptionsTryTactics,
@@ -389,7 +403,11 @@ export function applyTryTacticToBlock(
 
     // If we're changing the property, revert the original if it hasn't been set.
     if (newKey !== key) {
-      declarations[key] ??= 'revert';
+      // Without `revert` support, the browser would drop this declaration and
+      // the flipped element would keep both insets. `initial` differs from
+      // `revert` only where default browser styles set an inset or margin,
+      // for example the margins of `<p>` or the `auto` margins of `<dialog>`.
+      declarations[key] ??= getRevertKeyword();
     }
 
     // todo: This does not support percentage anchor-side values, nor anchor
@@ -546,11 +564,15 @@ export function getPositionTryRules(node: Atrule) {
       (d): d is DeclarationWithValue =>
         isDeclaration(d) && isAcceptedPositionTryProperty(d),
     );
+    // A loop, because `Object.fromEntries()` needs Chrome 73.
+    const tryDeclarations: TryBlock['declarations'] = {};
+    for (const d of declarations) {
+      tryDeclarations[d.property as keyof TryBlock['declarations']] =
+        generateCSS(d.value);
+    }
     const tryBlock: TryBlock = {
       uuid: getFallbackId(name),
-      declarations: Object.fromEntries(
-        declarations.map((d) => [d.property, generateCSS(d.value)]),
-      ),
+      declarations: tryDeclarations,
     };
 
     return { name, tryBlock };
