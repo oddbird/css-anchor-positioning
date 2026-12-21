@@ -307,10 +307,37 @@ function mapProperty(
   return mapping[property] || property;
 }
 
+type InsetAxis = 'block' | 'inline';
+
+// The axis of an inset property, assuming a horizontal writing mode. The
+// `inset-block` and `inset-inline` shorthands count as their axis. Returns
+// undefined for `inset` and for properties that are not insets.
+function getInsetAxis(
+  property: AcceptedPositionTryProperty,
+): InsetAxis | undefined {
+  if (['top', 'bottom'].includes(property)) return 'block';
+  if (['left', 'right'].includes(property)) return 'inline';
+  if (property.startsWith('inset-block')) return 'block';
+  if (property.startsWith('inset-inline')) return 'inline';
+}
+
+// The axis that each tactic flips. `flip-start` swaps the axes, so it maps
+// sides in every property.
+const tacticAxis: Partial<Record<PositionTryOptionsTryTactics, InsetAxis>> = {
+  'flip-block': 'block',
+  'flip-inline': 'inline',
+};
+
+// Map an anchor side in `property`. A tactic that flips one axis does not
+// change the sides in properties on the other axis. See
+// https://github.com/oddbird/css-anchor-positioning/issues/504.
 function mapAnchorSide(
   side: AnchorSideKeyword,
   tactic: PositionTryOptionsTryTactics,
+  property: AcceptedPositionTryProperty,
 ) {
+  const axis = tacticAxis[tactic];
+  if (axis && getInsetAxis(property) !== axis) return side;
   const mapping = anchorSideMapping[tactic];
   return mapping[side] || side;
 }
@@ -417,7 +444,7 @@ export function applyTryTacticToBlock(
         if (isAnchorFunction(node)) {
           node.children.forEach((item) => {
             if (isIdentifier(item) && isAnchorSide(item.name)) {
-              item.name = mapAnchorSide(item.name, tactic);
+              item.name = mapAnchorSide(item.name, tactic, key);
             }
           });
         }
@@ -559,9 +586,11 @@ export function getPositionTryRules(node: Atrule) {
     node.block?.children
   ) {
     const name = node.prelude.value;
+    // `!important` is invalid in `@position-try`. Browsers drop the declaration
+    // but keep the rest of the block.
     const declarations = node.block.children.filter(
       (d): d is DeclarationWithValue =>
-        isDeclaration(d) && isAcceptedPositionTryProperty(d),
+        isDeclaration(d) && !d.important && isAcceptedPositionTryProperty(d),
     );
     // A loop, because `Object.fromEntries()` needs Chrome 73.
     const tryDeclarations: TryBlock['declarations'] = {};
