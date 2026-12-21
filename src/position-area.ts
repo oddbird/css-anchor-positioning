@@ -52,7 +52,9 @@ import {
 } from './syntax.js';
 import {
   type DeclarationWithValue,
+  generateCSS,
   INSTANCE_UUID,
+  isDeclaration,
   PA_INSET_SIDES,
   type PaValueProp,
   paValueProperties,
@@ -605,11 +607,38 @@ export function getPositionAreaDeclaration(
   };
 }
 
+/**
+ * Remove the declarations that `addPositionAreaDeclarationBlockStyles` added in
+ * an earlier run of the polyfill, so a repeated run does not add another copy.
+ * This matters for inline styles, which are read back from the `style`
+ * attribute that an earlier run wrote. Only the polyfill writes these
+ * declarations: each one either sets `POSITION_AREA_CASCADE_PROPERTY` or reads
+ * a `--pa-value-*` property, and those names contain `INSTANCE_UUID`. If the
+ * block has more than one `position-area` declaration, this also removes the
+ * set added for an earlier one in the same run. That is intended, because the
+ * last `position-area` declaration wins.
+ */
+function removePositionAreaDeclarationBlockStyles(block: Block) {
+  const valueProperties = [...paValueProperties.values()];
+  block.children.forEach((child, item, list) => {
+    if (!isDeclaration(child)) return;
+    if (child.property === POSITION_AREA_CASCADE_PROPERTY) {
+      list.remove(item);
+      return;
+    }
+    const value = generateCSS(child.value);
+    if (valueProperties.some((name) => value.includes(`var(${name}`))) {
+      list.remove(item);
+    }
+  });
+}
+
 export function addPositionAreaDeclarationBlockStyles(
   declaration: PositionAreaDeclaration,
   block: Block,
   positionAreaContainingBlock: PositionAreaContainingBlock = true,
 ) {
+  removePositionAreaDeclarationBlockStyles(block);
   const appendDeclaration = (property: string, value: string) => {
     block.children.appendData({
       type: 'Declaration',
