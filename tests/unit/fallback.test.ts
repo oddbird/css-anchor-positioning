@@ -123,6 +123,20 @@ describe('fallback', () => {
           expected,
         );
       });
+
+      it('skips inset shorthands', () => {
+        // The cascade step expands the shorthands into the longhands.
+        setup(
+          `${propWrap('inset')}: auto;
+          ${propWrap('inset-block')}: auto;
+          ${propWrap('inset-inline')}: auto;
+          ${propWrap('top')}: anchor(bottom);`,
+        );
+        expect(applyTryTacticsToSelector('#ref', ['flip-block'])).toEqual({
+          top: 'revert',
+          bottom: 'anchor(top)',
+        });
+      });
     });
 
     describe('flip-inline', () => {

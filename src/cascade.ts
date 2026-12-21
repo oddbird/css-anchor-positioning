@@ -3,7 +3,11 @@ import { List } from 'css-tree/utils';
 import walk from 'css-tree/walker';
 
 import { type AnchorPositioningRoot } from './polyfill.js';
-import { ACCEPTED_POSITION_TRY_PROPERTIES, PADDING_PROPS } from './syntax.js';
+import {
+  ACCEPTED_POSITION_TRY_PROPERTIES,
+  INSET_SHORTHAND_PROPS,
+  PADDING_PROPS,
+} from './syntax.js';
 import {
   flatMap,
   generateCSS,
@@ -165,12 +169,11 @@ function expandInsetShorthands(
   item: ListItem<CssNode> | undefined,
   list: List<CssNode> | undefined,
 ) {
-  const INSET_SHORTHANDS = ['inset', 'inset-block', 'inset-inline'];
   if (
     !isDeclaration(node) ||
     !item ||
     !list ||
-    !INSET_SHORTHANDS.includes(node.property)
+    !INSET_SHORTHAND_PROPS.includes(node.property)
   ) {
     return { updated: false };
   }
