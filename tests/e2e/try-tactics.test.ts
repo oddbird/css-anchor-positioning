@@ -116,3 +116,106 @@ test.describe('applies a try tactic after an `inset` shorthand', () => {
     await expectTargetPosition(page, [200, 100]);
   });
 });
+
+// https://github.com/oddbird/css-anchor-positioning/issues/506
+test.describe('applies a try tactic after a margin shorthand', () => {
+  const insets = `
+    top: anchor(bottom);
+    left: anchor(right);
+    position-try-fallbacks: flip-block;
+  `;
+
+  test('`margin` in an earlier rule', async ({ page }) => {
+    // The case from the issue.
+    await runFixture(
+      page,
+      `
+        .t { margin: 0; }
+        #target { ${insets} margin-top: 10px; }
+      `,
+    );
+    // Below the anchor, the target overflows the box, so it flips above the
+    // anchor. The 10px margin moves to the bottom.
+    await expectTargetPosition(page, [190, 100]);
+  });
+
+  test('`margin-block` in an earlier rule', async ({ page }) => {
+    await runFixture(
+      page,
+      `
+        .t { margin-block: 0; }
+        #target { ${insets} margin-block-start: 10px; }
+      `,
+    );
+    await expectTargetPosition(page, [190, 100]);
+  });
+
+  test('`margin-block` with two values', async ({ page }) => {
+    // This passed before the fix, because the fallback rule flipped the values
+    // of the shorthand. Now it skips the shorthand and flips the logical
+    // longhands.
+    await runFixture(page, `#target { ${insets} margin-block: 10px 0; }`);
+    await expectTargetPosition(page, [190, 100]);
+  });
+
+  test('with `anchor-size()` in the shorthand', async ({ page }) => {
+    await runFixture(
+      page,
+      `#target { ${insets} margin: anchor-size(height) 0 0; }`,
+    );
+    // The 50px margin moves to the bottom.
+    await expectTargetPosition(page, [150, 100]);
+  });
+
+  test.describe('with `var()` in the shorthand', () => {
+    // The cascade step cannot count the values of a `var()`, so the fallback
+    // rule picks each longhand's value from the computed shorthand value. The
+    // case with the `var()` after a value is a guard: it gave the right
+    // position before too, because the plain value was on the right side.
+    for (const [name, css, expected] of [
+      ['before a value', '--m: 10px 20px; margin: var(--m) 0;', [190, 120]],
+      ['after a value', '--pair: 10px 0; margin: 0 var(--pair);', [200, 110]],
+      ['with three values', '--m: 10px 20px 0; margin: var(--m);', [190, 120]],
+      ['in `margin-block`', '--b: 10px 0; margin-block: var(--b);', [190, 100]],
+    ] as const) {
+      test(name, async ({ page }) => {
+        await runFixture(page, `#target { ${insets} ${css} }`);
+        await expectTargetPosition(page, [...expected]);
+      });
+    }
+  });
+
+  test('`margin-inline` with `flip-inline`', async ({ page }) => {
+    await runFixture(
+      page,
+      `
+        #target {
+          top: anchor(bottom);
+          right: anchor(left);
+          position-try-fallbacks: flip-block flip-inline;
+          margin-inline: 0 10px;
+        }
+      `,
+    );
+    // The target flips above and to the right of the anchor. The 10px margin
+    // moves to the left.
+    await expectTargetPosition(page, [200, 110]);
+  });
+
+  // The fallback rule writes the logical `margin-block-end: 10px` before the
+  // physical `margin-bottom: 0` from the shorthand, so the shorthand wins. In
+  // native CSS, the author's order decides, and the longhand wins. See
+  // https://github.com/oddbird/css-anchor-positioning/issues/503.
+  test.fixme('`margin` in an earlier rule with a logical longhand', async ({
+    page,
+  }) => {
+    await runFixture(
+      page,
+      `
+        .t { margin: 0; }
+        #target { ${insets} margin-block-start: 10px; }
+      `,
+    );
+    await expectTargetPosition(page, [190, 100]);
+  });
+});
