@@ -326,3 +326,47 @@ test('keeps the last fallback that fit when the polyfill runs again', async ({
   expect(await target.getAttribute('data-anchor-polyfill')).not.toBe(firstId);
   await expectTargetTop(page, 250);
 });
+
+test('moves a target to new fallback ids only after their values are set', async ({
+  page,
+}) => {
+  await setFallbackFixture(
+    page,
+    `
+      #target { height: 100px; position-try-fallbacks: --below; }
+      @position-try --below { bottom: auto; top: anchor(bottom); }
+    `,
+  );
+  await runPolyfill(page);
+  await expectTargetTop(page, 70);
+
+  // Record the target's top edge each time the polyfill sets its fallback
+  // attribute. Reading the rect forces a layout, so each record shows what a
+  // frame would paint at that moment.
+  await page.evaluate(() => {
+    const tops: number[] = [];
+    (window as unknown as { fallbackTops: number[] }).fallbackTops = tops;
+    const setAttribute = Element.prototype.setAttribute;
+    Element.prototype.setAttribute = function (name: string, value: string) {
+      setAttribute.call(this, name, value);
+      if (name === 'data-anchor-polyfill' && this.id === 'target') {
+        tops.push(
+          this.getBoundingClientRect().top -
+            document.getElementById('box')!.getBoundingClientRect().top,
+        );
+      }
+    };
+  });
+  await runPolyfill(page);
+  await expectTargetTop(page, 70);
+
+  // The base style puts the target at -80, and `--below` at 70. A fallback
+  // rule whose `anchor()` value is not set yet leaves the target at 0.
+  const tops = await page.evaluate(
+    () => (window as unknown as { fallbackTops: number[] }).fallbackTops,
+  );
+  expect(tops.length).toBeGreaterThan(0);
+  for (const top of tops) {
+    expect([-80, 70]).toContain(Math.round(top));
+  }
+});
