@@ -11,7 +11,7 @@ import {
 } from './dom.js';
 import { type AnchorPositioningRoot } from './polyfill.js';
 import { WRAPPER_ELEMENT } from './position-area.js';
-import { flatMap } from './utils.js';
+import { flatMap, isShadowRoot } from './utils.js';
 
 // Given a target element's containing block (CB) and an anchor element,
 // determines if the anchor element is a descendant of the target CB.
@@ -117,7 +117,7 @@ function isTopLayerElement(el: HTMLElement) {
 function getComposedParent(el: HTMLElement) {
   if (el.parentElement) return el.parentElement;
   const root = el.getRootNode();
-  return root instanceof ShadowRoot && root.host instanceof HTMLElement
+  return isShadowRoot(root) && root.host instanceof HTMLElement
     ? root.host
     : null;
 }

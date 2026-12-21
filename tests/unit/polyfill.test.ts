@@ -464,6 +464,33 @@ describe('polyfill without a global `ShadowRoot`', () => {
     document.body.replaceChildren();
   });
 
+  it('does not throw for a target in the document', async () => {
+    // Anchor validation walks up from the target to `<html>`, which has no
+    // parent element, so it checks whether the root node is a shadow root.
+    document.body.innerHTML = `
+      <style>.target { position: absolute; top: anchor(--a bottom); }</style>
+      <div id="anchor" style="anchor-name: --a">Anchor</div>
+      <div class="target">Target</div>
+    `;
+    const descriptor = Object.getOwnPropertyDescriptor(
+      globalThis,
+      'ShadowRoot',
+    )!;
+    try {
+      Reflect.deleteProperty(globalThis, 'ShadowRoot');
+
+      const rules = await polyfill();
+
+      // The anchor is valid, so `top` resolves against it.
+      const top = rules['.target']?.declarations?.top;
+      expect(top).toHaveLength(1);
+      expect(top?.[0].targetEl).toBe(document.querySelector('.target'));
+      expect(top?.[0].anchorEl).toBe(document.getElementById('anchor'));
+    } finally {
+      Object.defineProperty(globalThis, 'ShadowRoot', descriptor);
+    }
+  });
+
   it('does not throw for a target inside a shadow root', async () => {
     // A target in a shadow root with an inline `position-anchor` reaches the
     // tree-root check in `getAnchorEl()`, past its `instanceof Document` half.
