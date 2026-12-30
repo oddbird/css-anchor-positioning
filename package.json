@@ -89,7 +89,7 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@playwright/test": "1.43.1",
+    "@playwright/test": "1.66.1",
     "@rollup/plugin-replace": "6.1.0",
     "@types/async": "3.2.26",
     "@types/node": "24.19.5",
